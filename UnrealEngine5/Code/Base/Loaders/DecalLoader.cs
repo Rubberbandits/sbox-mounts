@@ -31,7 +31,10 @@ internal sealed class DecalLoader( Func<UnrealMaterial> read, Func<string, Cooke
 		var definition = new DecalDefinition
 		{
 			ColorTexture = TextureLoader.Create( Path + "/color.vtex", projection ),
-			Width = 1, Height = 1, Tint = material.Tint, ColorMix = material.Decal?.ColorMix ?? 1
+			Width = 1,
+			Height = 1,
+			Tint = material.Tint,
+			ColorMix = material.Decal?.ColorMix ?? 1
 		};
 		if ( normal != null && Texture.Load( normal + "/world_detail.vtex" ) is { IsError: false } map )
 			definition.NormalTexture = map;

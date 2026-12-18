@@ -26,7 +26,8 @@ public sealed class WorldStreamSource : Component, Component.ExecuteInEditor
 	[Property] public int Priority { get; set; }
 
 	/// <summary>Follow this object instead of the source's own transform.</summary>
-	[Property] public GameObject Target
+	[Property]
+	public GameObject Target
 	{
 		get => target;
 		set

@@ -29,55 +29,55 @@ internal sealed partial record CookedTexture
 			Span<byte> values = stackalloc byte[8];
 			Span<int> colors = stackalloc int[4];
 			for ( int by = 0; by < rows; ++by )
-			for ( int bx = 0; bx < stride; ++bx, offset += 8 )
-			{
-				ulong block = BitConverter.ToUInt64( Pixels, offset );
-				bool gray = Format == ImageFormat.ATI1N;
-				int a = (ushort)block, b = (ushort)(block >> 16);
-				if ( gray )
+				for ( int bx = 0; bx < stride; ++bx, offset += 8 )
 				{
-					values[0] = (byte)block;
-					values[1] = (byte)(block >> 8);
-					int n = values[0] > values[1] ? 7 : 5;
-					values[6] = 0;
-					values[7] = 255;
-					for ( int j = 1; j < n; j++ ) values[j+1] = (byte)(((n-j)*values[0] + j*values[1]) / n);
-				}
-				for ( int k = 0; k < 16; k++ )
-				{
-					int x = bx * 4 + k % 4, y = by * 4 + k / 4;
-					if ( x >= Width || y >= Height ) continue;
-					int i = y * Width + x;
+					ulong block = BitConverter.ToUInt64( Pixels, offset );
+					bool gray = Format == ImageFormat.ATI1N;
+					int a = (ushort)block, b = (ushort)(block >> 16);
 					if ( gray )
 					{
-						White( i, values[(int)(block >> (16 + 3*k)) & 7] );
-						continue;
+						values[0] = (byte)block;
+						values[1] = (byte)(block >> 8);
+						int n = values[0] > values[1] ? 7 : 5;
+						values[6] = 0;
+						values[7] = 255;
+						for ( int j = 1; j < n; j++ ) values[j + 1] = (byte)(((n - j) * values[0] + j * values[1]) / n);
 					}
-					int index = (int)(block >> (32 + 2*k)) & 3;
-					if ( a <= b && index == 3 ) continue;
-					int alpha = 0;
-					for ( int c = 0; c < 3; ++c )
+					for ( int k = 0; k < 16; k++ )
 					{
-						int shift = c == 0 ? 11 : c == 1 ? 5 : 0, mask = c == 1 ? 63 : 31;
-						colors[0] = ((a >> shift) & mask) * 255 / mask;
-						colors[1] = ((b >> shift) & mask) * 255 / mask;
-						colors[2] = a > b ? (2*colors[0] + colors[1]) / 3 : (colors[0] + colors[1]) / 2;
-						colors[3] = (colors[0] + 2*colors[1]) / 3;
-						output[4*i+c] = (byte)colors[index];
-						alpha = Math.Max( alpha, colors[index] );
+						int x = bx * 4 + k % 4, y = by * 4 + k / 4;
+						if ( x >= Width || y >= Height ) continue;
+						int i = y * Width + x;
+						if ( gray )
+						{
+							White( i, values[(int)(block >> (16 + 3 * k)) & 7] );
+							continue;
+						}
+						int index = (int)(block >> (32 + 2 * k)) & 3;
+						if ( a <= b && index == 3 ) continue;
+						int alpha = 0;
+						for ( int c = 0; c < 3; ++c )
+						{
+							int shift = c == 0 ? 11 : c == 1 ? 5 : 0, mask = c == 1 ? 63 : 31;
+							colors[0] = ((a >> shift) & mask) * 255 / mask;
+							colors[1] = ((b >> shift) & mask) * 255 / mask;
+							colors[2] = a > b ? (2 * colors[0] + colors[1]) / 3 : (colors[0] + colors[1]) / 2;
+							colors[3] = (colors[0] + 2 * colors[1]) / 3;
+							output[4 * i + c] = (byte)colors[index];
+							alpha = Math.Max( alpha, colors[index] );
+						}
+						output[4 * i + 3] = particle ? (byte)alpha : (byte)255;
+						if ( particle && alpha > 0 )
+							for ( int c = 0; c < 3; ++c ) output[4 * i + c] = (byte)(output[4 * i + c] * 255 / alpha);
 					}
-					output[4*i+3] = particle ? (byte)alpha : (byte)255;
-					if ( particle && alpha > 0 )
-						for ( int c = 0; c < 3; ++c ) output[4*i+c] = (byte)(output[4*i+c] * 255 / alpha);
 				}
-			}
 		}
 		return new( Width, Height, 1, ImageFormat.RGBA8888, output );
 
 		void White( int i, byte alpha )
 		{
-			output[i*4] = output[i*4+1] = output[i*4+2] = 255;
-			output[i*4+3] = alpha;
+			output[i * 4] = output[i * 4 + 1] = output[i * 4 + 2] = 255;
+			output[i * 4 + 3] = alpha;
 		}
 	}
 

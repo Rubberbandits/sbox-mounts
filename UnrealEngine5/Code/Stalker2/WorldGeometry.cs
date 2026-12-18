@@ -26,7 +26,7 @@ internal static class WorldGeometry
 				near.Sections is [{ Material: 0, Triangles: var a }] &&
 				middle.Sections is [{ Material: 0, Triangles: var b }] &&
 				far.Sections is [{ Material: 0, Triangles: var c }] &&
-				(a, b, c) is (252, 806, 179) or (256, 634, 141) &&
+				(a, b, c) is (252, 806, 179 ) or (256, 634, 141 ) &&
 				mesh.Materials.Length > 0 && mesh.Materials[0]?.EndsWith( "/MI_gra_forest_cover_01_LOD00", StringComparison.OrdinalIgnoreCase ) == true )
 				mesh.OmittedLevel = 1;
 		}

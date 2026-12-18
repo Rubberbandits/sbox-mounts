@@ -110,7 +110,7 @@ internal sealed class WorldTierPlan
 			{
 				float cm = MathF.Sqrt( members.Min( Distance ) ) * 2.54f;
 				PriorityQueue( Choose( cm, close, mid, WorldLod.Near ) ).Enqueue( batch with
-					{ Items = members, PhysicsOnly = true, Tier = WorldLod.Collision } );
+				{ Items = members, PhysicsOnly = true, Tier = WorldLod.Collision } );
 			}
 			Visuals( batch, extra == null ? batch.Items : batch.Items.Concat( extra ).ToArray() );
 		}

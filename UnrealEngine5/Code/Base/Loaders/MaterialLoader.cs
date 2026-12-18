@@ -35,7 +35,7 @@ internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 
 	{
 		foreach ( var child in children )
 			if ( child.Limit == size ) return child.Name;
-		throw new ArgumentOutOfRangeException( nameof(size) );
+		throw new ArgumentOutOfRangeException( nameof( size ) );
 	}
 
 	// Private HLOD colors have already been read with the map. Their GPU
@@ -95,7 +95,7 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 	{
 		foreach ( var profile in profiles )
 			if ( profile.Tier == tier ) return profile;
-		throw new ArgumentOutOfRangeException( nameof(tier) );
+		throw new ArgumentOutOfRangeException( nameof( tier ) );
 	}
 
 	internal static bool TryWorldChild( string name, out WorldLod tier, out bool wire )

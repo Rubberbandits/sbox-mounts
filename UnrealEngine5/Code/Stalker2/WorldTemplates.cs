@@ -233,7 +233,8 @@ internal record struct StaticPart( string Mesh, ulong[] Materials, Vector3 Locat
 				case 5 or 132 or 135: r.ReadInt32(); break;
 				case 48 or 49: r.ReadSingle(); break; // Cached and desired draw distances.
 				case 7 or 11 or 22 or 26 or 46 or 61 or 62 or 67 or 68 or 72 or 73 or 80 or 84 or 85 or 86 or 87 or 88 or 89 or 90
-					or 91 or 93 or 103 or 107 or 108 or 116 or 120 or 122: r.ReadByte(); break;
+					or 91 or 93 or 103 or 107 or 108 or 116 or 120 or 122:
+					r.ReadByte(); break;
 				case 43:
 					int count = r.Count( 64 );
 					var ids = new ulong[count];

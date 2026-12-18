@@ -112,12 +112,15 @@ internal sealed class MaterialReader( ZenPackage package, BinaryReader r )
 			case Kind.Object:
 				int id = zero ? 0 : r.ReadInt32();
 				return new MaterialReference( id, id < 0 ? package.ImportedPath( id ) : null );
-			case Kind.SoftObjectPath: return zero ? default(MaterialSoftPath) :
+			case Kind.SoftObjectPath:
+				return zero ? default( MaterialSoftPath ) :
 				new MaterialSoftPath( package.ReadName( r ), package.ReadName( r ), r.FString( 65536 ) );
 			case Kind.IntPoint: return zero ? (0, 0) : (r.ReadInt32(), r.ReadInt32());
-			case Kind.LinearColor: return zero ? default(Color) :
+			case Kind.LinearColor:
+				return zero ? default( Color ) :
 				new Color( r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle() );
-			case Kind.Vector4d: return zero ? default(MaterialVector) :
+			case Kind.Vector4d:
+				return zero ? default( MaterialVector ) :
 				new MaterialVector( r.ReadDouble(), r.ReadDouble(), r.ReadDouble(), r.ReadDouble() );
 			case Kind.MaterialLayersFunctionsTree:
 				if ( zero ) return new MaterialTree( [], [], -1 );

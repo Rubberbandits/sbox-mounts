@@ -84,7 +84,7 @@ internal readonly ref struct AssetRegistry
 			ResourceType.AnimationClip => $"animations/{path}.anim",
 			ResourceType.Scene => $"maps/{path}.scene",
 			ResourceType.Sound => $"sounds/{path}.vsnd",
-			_ => throw new ArgumentOutOfRangeException( nameof(type) )
+			_ => throw new ArgumentOutOfRangeException( nameof( type ) )
 		};
 	}
 }

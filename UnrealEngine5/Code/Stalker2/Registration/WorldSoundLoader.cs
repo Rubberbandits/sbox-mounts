@@ -30,8 +30,13 @@ internal sealed class WorldSoundLoader( string path, bool room ) : ResourceLoade
 			};
 		return new SoundEvent
 		{
-			Sounds = [file], Volume = 1, Pitch = 1, UI = false,
-			DistanceAttenuation = true, Distance = WorldSound.Distance, MinDistance = WorldSound.Near
+			Sounds = [file],
+			Volume = 1,
+			Pitch = 1,
+			UI = false,
+			DistanceAttenuation = true,
+			Distance = WorldSound.Distance,
+			MinDistance = WorldSound.Near
 		};
 	}
 }

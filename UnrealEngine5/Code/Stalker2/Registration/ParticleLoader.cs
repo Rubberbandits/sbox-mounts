@@ -142,8 +142,12 @@ internal sealed class ParticleLoader( Catalog catalog, IoChunk chunk ) : Mounted
 		fx.Tint = data is { Tint: var tint } && tint != Color.White ? tint :
 			hot ? new Color( 1, 0.48f, 0.14f ) : smoke ? new Color( 0.6f, 0.58f, 0.54f ) : Color.White;
 		fx.ApplyAlpha = !mesh;
-		fx.Alpha = new ParticleFloat { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life,
-			CurveA = new Curve( new Curve.Frame( 0, burst ? 1 : 0 ), new Curve.Frame( 0.15f, smoke ? 0.45f : 1 ), new Curve.Frame( 1, 0 ) ) };
+		fx.Alpha = new ParticleFloat
+		{
+			Type = ParticleFloat.ValueType.Curve,
+			Evaluation = ParticleFloat.EvaluationType.Life,
+			CurveA = new Curve( new Curve.Frame( 0, burst ? 1 : 0 ), new Curve.Frame( 0.15f, smoke ? 0.45f : 1 ), new Curve.Frame( 1, 0 ) )
+		};
 		emitter.Radius = light ? 0 : smoke ? 8 : 2;
 		emitter.Velocity = spark ? 55 : burst ? 28 : 4;
 		emitter.Loop = !burst;

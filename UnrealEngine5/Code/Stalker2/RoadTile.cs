@@ -27,7 +27,7 @@ internal sealed class RoadTile
 		if ( !name.StartsWith( prefix, StringComparison.Ordinal ) ) return false;
 		int split = name.IndexOf( 'Y', prefix.Length );
 		if ( split < 0 || !int.TryParse( name[prefix.Length..split], out int cx ) ||
-			!int.TryParse( name[(split+1)..], out int cy ) || cx is < -8 or > 7 || cy is < -8 or > 7 ) return false;
+			!int.TryParse( name[(split + 1)..], out int cy ) || cx is < -8 or > 7 || cy is < -8 or > 7 ) return false;
 		(x, y) = (cx + 8, cy + 8);
 		return true;
 	}
@@ -186,26 +186,26 @@ internal sealed class RoadTile
 			var c = Sample( i + 2 );
 			var e = b - a;
 			var f = c - a;
-			float area = e.x*f.y - e.y*f.x;
+			float area = e.x * f.y - e.y * f.x;
 			if ( MathF.Abs( area ) < 0.0001f ) continue;
 			int left = (int)MathF.Floor( MathF.Min( a.x, MathF.Min( b.x, c.x ) ) );
 			int right = (int)MathF.Ceiling( MathF.Max( a.x, MathF.Max( b.x, c.x ) ) );
 			int bottom = (int)MathF.Floor( MathF.Min( a.y, MathF.Min( b.y, c.y ) ) );
 			int top = (int)MathF.Ceiling( MathF.Max( a.y, MathF.Max( b.y, c.y ) ) );
 			for ( int row = Math.Max( bottom, 0 ); row <= Math.Min( top, Last ); ++row )
-			for ( int col = Math.Max( left, 0 ); col <= Math.Min( right, Last ); ++col )
-			{
-				float u = ((col-a.x)*f.y - (row-a.y)*f.x) / area;
-				float v = (e.x*(row-a.y) - e.y*(col-a.x)) / area;
-				// Include the nearest corner of cells cut by an edge, even on
-				// thin strips where no sample centre lies inside the triangle.
-				float s = Math.Max( 0, 1 - u - v );
-				u = Math.Max( 0, u );
-				v = Math.Max( 0, v );
-				var near = a + (e*u + f*v) / (s + u + v);
-				if ( (near.x-col)*(near.x-col) + (near.y-row)*(near.y-row) > 0.8f ) continue;
-				Lower( col, row, near.z );
-			}
+				for ( int col = Math.Max( left, 0 ); col <= Math.Min( right, Last ); ++col )
+				{
+					float u = ((col - a.x) * f.y - (row - a.y) * f.x) / area;
+					float v = (e.x * (row - a.y) - e.y * (col - a.x)) / area;
+					// Include the nearest corner of cells cut by an edge, even on
+					// thin strips where no sample centre lies inside the triangle.
+					float s = Math.Max( 0, 1 - u - v );
+					u = Math.Max( 0, u );
+					v = Math.Max( 0, v );
+					var near = a + (e * u + f * v) / (s + u + v);
+					if ( (near.x - col) * (near.x - col) + (near.y - row) * (near.y - row) > 0.8f ) continue;
+					Lower( col, row, near.z );
+				}
 		}
 	}
 

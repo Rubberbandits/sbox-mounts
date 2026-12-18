@@ -125,7 +125,7 @@ internal sealed partial record CookedTexture( int Width, int Height, int MipCoun
 			}
 		}
 		return new( Math.Max( 1, width >> first ), Math.Max( 1, height >> first ), count - first, layout.Format, result )
-			{ Cube = cube, ArraySlices = array ? slices : 0 };
+		{ Cube = cube, ArraySlices = array ? slices : 0 };
 	}
 
 	static (ImageFormat Format, int Block, int Bytes) Layout( string format ) => format switch

@@ -19,13 +19,17 @@ public sealed class RoadSpline : Component
 		int count = points.Length - (loop ? 1 : 0);
 		for ( int i = 0; i < count; ++i )
 		{
-			Vector3 here = points[i], before = i == 0 ? loop ? points[count - 1] : here : points[i-1];
-			Vector3 after = i + 1 == count ? loop ? points[0] : here : points[i+1];
+			Vector3 here = points[i], before = i == 0 ? loop ? points[count - 1] : here : points[i - 1];
+			Vector3 after = i + 1 == count ? loop ? points[0] : here : points[i + 1];
 			var tangent = (after - before).Normal;
 			spline.AddPoint( new Spline.Point
 			{
-				Position = here, Mode = Spline.HandleMode.Split, Up = Vector3.Up, Scale = Vector3.One,
-				In = -tangent * (here - before).Length / 3, Out = tangent * (after - here).Length / 3
+				Position = here,
+				Mode = Spline.HandleMode.Split,
+				Up = Vector3.Up,
+				Scale = Vector3.One,
+				In = -tangent * (here - before).Length / 3,
+				Out = tangent * (after - here).Length / 3
 			} );
 		}
 		spline.IsLoop = loop;
@@ -65,13 +69,13 @@ internal static class RoadCurves
 		{
 			int x = (int)MathF.Floor( point.x / weld ), y = (int)MathF.Floor( point.y / weld );
 			for ( int a = x - 1; a <= x + 1; a++ )
-			for ( int b = y - 1; b <= y + 1; b++ )
-			{
-				if ( !buckets.TryGetValue( (a, b), out var ids ) ) continue;
-				foreach ( int id in ids )
-					if ( (nodes[id] - point).LengthSquared <= weld * weld ) return id;
-			}
-			if ( !buckets.TryGetValue( (x,y), out var list ) ) buckets[(x,y)] = list = [];
+				for ( int b = y - 1; b <= y + 1; b++ )
+				{
+					if ( !buckets.TryGetValue( (a, b), out var ids ) ) continue;
+					foreach ( int id in ids )
+						if ( (nodes[id] - point).LengthSquared <= weld * weld ) return id;
+				}
+			if ( !buckets.TryGetValue( (x, y), out var list ) ) buckets[(x, y)] = list = [];
 			list.Add( nodes.Count );
 			nodes.Add( point );
 			adjacent.Add( [] );
@@ -83,8 +87,8 @@ internal static class RoadCurves
 			int start = -1;
 			for ( int k = 0; k < 3; k++ )
 			{
-				ref var a = ref lod.Vertices[lod.Indices[i+k]];
-				ref var b = ref lod.Vertices[lod.Indices[i+(k+1)%3]];
+				ref var a = ref lod.Vertices[lod.Indices[i + k]];
+				ref var b = ref lod.Vertices[lod.Indices[i + (k + 1) % 3]];
 				float u = dirt ? a.TexCoord0.x : a.TexCoord0.y, v = dirt ? b.TexCoord0.x : b.TexCoord0.y;
 				if ( !float.IsFinite( u ) || !float.IsFinite( v ) || (u < 0.5f) == (v < 0.5f) ) continue;
 				// Interpolate in mesh-local coordinates to retain sub-inch endpoints.
@@ -135,30 +139,30 @@ internal static class RoadCurves
 		var junction = adjacent.ConvertAll( links => links.Count != 2 );
 		// Start at endpoints and junctions first, then trace any closed rings.
 		for ( int pass = 0; pass < 2; pass++ )
-		for ( int i = 0; i < nodes.Count; i++ )
-		{
-			if ( pass == 0 && !junction[i] ) continue;
-			while ( adjacent[i].Count > 0 )
+			for ( int i = 0; i < nodes.Count; i++ )
 			{
-				int at = i;
-				var line = new List<Vector3> { nodes[i] };
-				float length = 0;
-				do
+				if ( pass == 0 && !junction[i] ) continue;
+				while ( adjacent[i].Count > 0 )
 				{
-					int next = adjacent[at][^1];
-					adjacent[at].RemoveAt( adjacent[at].Count - 1 );
-					adjacent[next].Remove( at );
-					length += (nodes[at] - nodes[next]).Length;
-					line.Add( nodes[next] );
-					at = next;
-				} while ( at != i && !junction[at] && adjacent[at].Count > 0 );
-				if ( length < minLength ) continue;
-				var simplified = Simplify( line );
-				// A tiny closed path can fit inside the simplification tolerance.
-				if ( at == i && simplified.Length < 4 ) simplified = line.ToArray();
-				lines.Add( simplified );
+					int at = i;
+					var line = new List<Vector3> { nodes[i] };
+					float length = 0;
+					do
+					{
+						int next = adjacent[at][^1];
+						adjacent[at].RemoveAt( adjacent[at].Count - 1 );
+						adjacent[next].Remove( at );
+						length += (nodes[at] - nodes[next]).Length;
+						line.Add( nodes[next] );
+						at = next;
+					} while ( at != i && !junction[at] && adjacent[at].Count > 0 );
+					if ( length < minLength ) continue;
+					var simplified = Simplify( line );
+					// A tiny closed path can fit inside the simplification tolerance.
+					if ( at == i && simplified.Length < 4 ) simplified = line.ToArray();
+					lines.Add( simplified );
+				}
 			}
-		}
 		return lines.ToArray();
 	}
 

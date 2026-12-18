@@ -38,10 +38,10 @@ internal sealed partial record CookedTexture
 				// Local XY are the terrain UVs. TransformNormal negates Y after
 				// NoTiling rotates both the sample UV and its normal. Flipping
 				// here too makes the combined normal rotation the inverse UV rotation.
-				pixels[dst+i] = rgba[i];
-				pixels[dst+i+1] = (byte)(255 - rgba[i+1]);
-				pixels[dst+i+2] = 128;
-				pixels[dst+i+3] = 255;
+				pixels[dst + i] = rgba[i];
+				pixels[dst + i + 1] = (byte)(255 - rgba[i + 1]);
+				pixels[dst + i + 2] = 128;
+				pixels[dst + i + 3] = 255;
 			}
 		}
 		return new( Width, Height, MipCount, ImageFormat.RGBA8888, pixels );

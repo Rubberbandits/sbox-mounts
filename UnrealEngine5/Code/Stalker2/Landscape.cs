@@ -76,7 +76,7 @@ internal readonly record struct LandscapeProxy( IoChunk Chunk, string Name, int 
 			}
 			result[i] = new( LayerId( path ), texture, channel );
 		}
-		Array.Sort( result, (a, b) => a.Layer.CompareTo( b.Layer ) );
+		Array.Sort( result, ( a, b ) => a.Layer.CompareTo( b.Layer ) );
 		return result;
 	}
 }
@@ -157,7 +157,8 @@ internal static partial class Exports
 				case 7: SkipIndices( r ); break; // Landscape material instances
 				case 9: r.ReadBytes( r.Count( 32 ) ); break; // Material per LOD
 				case 10: r.ReadInt32(); break;
-				case 11: case 13: // Weightmap and heightmap scale/bias, no shared atlas in this cook
+				case 11:
+				case 13: // Weightmap and heightmap scale/bias, no shared atlas in this cook
 					double bias = slot.Index == 11 ? 0.5 / 256 : 0;
 					if ( r.ReadDouble() != 1.0 / 256 || r.ReadDouble() != 1.0 / 256 || r.ReadDouble() != bias || r.ReadDouble() != bias )
 						throw new NotSupportedException( "Unsupported landscape atlas." );

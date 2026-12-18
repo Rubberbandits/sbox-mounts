@@ -44,7 +44,7 @@ internal static class CurveTexture
 	static double Bezier( double a, double b, double c, double d, double t )
 	{
 		double u = 1 - t;
-		return u*u*u*a + 3*u*u*t*b + 3*u*t*t*c + t*t*t*d;
+		return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
 	}
 
 	// FRichCurveKey weights are lengths in (time, value) space. Time is
@@ -57,8 +57,8 @@ internal static class CurveTexture
 		double x = left / dt, y = 1 - right / dt;
 		// If handles cross, the last increasing branch may contain a second
 		// solution. Prefer its largest root, as in Unreal's weighted evaluation.
-		double low = 0, high = 1, qa = 3*x - 3*y + 1, qb = y - 2*x;
-		double disc = qb*qb - qa*x;
+		double low = 0, high = 1, qa = 3 * x - 3 * y + 1, qb = y - 2 * x;
+		double disc = qb * qb - qa * x;
 		if ( qa > 0 && disc > 0 )
 		{
 			double min = (-qb + Math.Sqrt( disc )) / qa;
@@ -94,7 +94,7 @@ internal static class CurveTexture
 		if ( (a.WeightMode & 2) != 0 || (b.WeightMode & 1) != 0 ) return Weighted( a, b, dt, t );
 		// Cubic Hermite, using the unweighted tangent slopes.
 		float u = 1 - t;
-		return u*u*(1 + 2*t)*a.Value + u*u*t*dt*a.Leave + t*t*(3 - 2*t)*b.Value - t*t*u*dt*b.Arrive;
+		return u * u * (1 + 2 * t) * a.Value + u * u * t * dt * a.Leave + t * t * (3 - 2 * t) * b.Value - t * t * u * dt * b.Arrive;
 	}
 
 	internal static Track ReadKeys( BinaryReader r )
@@ -133,7 +133,7 @@ internal static class CurveTexture
 				if ( weightMode > 3 || !float.IsFinite( arriveWeight ) || !float.IsFinite( leaveWeight ) ||
 					arriveWeight < 0 || leaveWeight < 0 ) throw new InvalidDataException( "Invalid curve weight." );
 				if ( mode > 3 || !float.IsFinite( time ) || !float.IsFinite( value ) || !float.IsFinite( arrive ) ||
-					!float.IsFinite( leave ) || i > 0 && time < keys[i-1].Time ) throw new InvalidDataException( "Invalid rich curve key." );
+					!float.IsFinite( leave ) || i > 0 && time < keys[i - 1].Time ) throw new InvalidDataException( "Invalid rich curve key." );
 				keys[i] = new( mode, time, value, arrive, leave, weightMode, arriveWeight, leaveWeight );
 			}
 		}
@@ -166,12 +166,12 @@ internal static class CurveTexture
 		const int width = 256;
 		var pixels = new byte[width * 16];
 		for ( int i = 0; i < width; i++ )
-		for ( int c = 0; c < 4; c++ )
-		{
-			float t = start + (end - start) * i / (width - 1);
-			float value = tracks[channels == 1 && c < 3 ? 0 : c].Evaluate( t, c == 3 ? 1 : 0 );
-			BitConverter.TryWriteBytes( pixels.AsSpan( (i * 4 + c) * 4 ), value );
-		}
+			for ( int c = 0; c < 4; c++ )
+			{
+				float t = start + (end - start) * i / (width - 1);
+				float value = tracks[channels == 1 && c < 3 ? 0 : c].Evaluate( t, c == 3 ? 1 : 0 );
+				BitConverter.TryWriteBytes( pixels.AsSpan( (i * 4 + c) * 4 ), value );
+			}
 		return new( width, 1, 1, ImageFormat.RGBA32323232F, pixels );
 	}
 }

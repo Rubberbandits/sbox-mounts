@@ -63,7 +63,9 @@ internal sealed class MaterialUniformImage( BinaryReader r, long start, int size
 			byte type = At( address + 20, 1 ).ReadByte();
 			int length = type switch
 			{
-				0 => 4, 1 => 16, 2 => 32,
+				0 => 4,
+				1 => 16,
+				2 => 32,
 				_ => throw new NotSupportedException( $"Unknown uniform numeric type {type}." )
 			};
 			int offset = At( address + 24, 4 ).Count( bytes - length );
@@ -137,8 +139,12 @@ internal sealed class MaterialUniformImage( BinaryReader r, long start, int size
 		int prefix = (virtualCount + 2 * stacks.Length) * 16;
 		var set = new MaterialUniformSet
 		{
-			Numeric = numeric, Textures = textures, VTStacks = stacks, BufferRegisters = registers,
-			ConstantBufferBytes = bufferBytes, PreshaderOffsetBytes = firstResource == prefix + 16 * registers ? prefix : null,
+			Numeric = numeric,
+			Textures = textures,
+			VTStacks = stacks,
+			BufferRegisters = registers,
+			ConstantBufferBytes = bufferBytes,
+			PreshaderOffsetBytes = firstResource == prefix + 16 * registers ? prefix : null,
 			UsedDBufferTextures = At( Set + 0x1d4, 1 ).ReadByte(),
 			UsesPerInstanceCustomData = (At( Set + 0x1d6, 2 ).ReadUInt16() & 0x100) != 0
 		};
@@ -150,8 +156,10 @@ internal sealed class MaterialUniformImage( BinaryReader r, long start, int size
 		var fields = Fields( registers );
 		return set with
 		{
-			Names = symbols, Bytecode = At( data, bytes ).ReadBytes( bytes ),
-			Fields = fields, Headers = Headers( bytes, fields.Length )
+			Names = symbols,
+			Bytecode = At( data, bytes ).ReadBytes( bytes ),
+			Fields = fields,
+			Headers = Headers( bytes, fields.Length )
 		};
 	}
 

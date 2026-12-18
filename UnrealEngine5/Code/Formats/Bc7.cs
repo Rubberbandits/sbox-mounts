@@ -103,21 +103,21 @@ internal static class Bc7
 		int n = subsets * 2, channels = alphaBits > 0 ? 4 : 3;
 		Span<byte> endpoints = stackalloc byte[24];
 		for ( int c = 0; c < channels; ++c )
-		for ( int i = 0; i < n; ++i )
-			endpoints[4*i + c] = (byte)stream.Read( c == 3 ? alphaBits : rgbBits );
+			for ( int i = 0; i < n; ++i )
+				endpoints[4 * i + c] = (byte)stream.Read( c == 3 ? alphaBits : rgbBits );
 
 		int p = 0;
 		for ( int i = 0; i < n; ++i )
 		{
 			// Mode 1 shares a precision bit between endpoints in each subset.
 			if ( extra && (mode != 1 || i % 2 == 0) ) p = stream.Read( 1 );
-			if ( channels == 3 ) endpoints[4*i + 3] = 255;
+			if ( channels == 3 ) endpoints[4 * i + 3] = 255;
 			for ( int c = 0; c < channels; ++c )
 			{
-				int value = endpoints[4*i + c], width = c == 3 ? alphaBits : rgbBits;
+				int value = endpoints[4 * i + c], width = c == 3 ? alphaBits : rgbBits;
 				if ( extra ) { value = value * 2 + p; ++width; }
 				int high = value << (8 - width);
-				endpoints[4*i + c] = (byte)(high | high >> width);
+				endpoints[4 * i + c] = (byte)(high | high >> width);
 			}
 		}
 
@@ -128,7 +128,7 @@ internal static class Bc7
 			weights[i] = Weight( bits, stream.Read( bits - ((anchors >> i) & 1) ) );
 		for ( int i = 0; i < 16; ++i )
 		{
-			int pair = (int)(pattern >> (2*i) & 3) * 8;
+			int pair = (int)(pattern >> (2 * i) & 3) * 8;
 			int primary = weights[i], secondary = other == 0 ? primary :
 				Weight( other, stream.Read( other - (i == 0 ? 1 : 0) ) );
 			for ( int c = 0; c < 4; ++c )
@@ -137,7 +137,7 @@ internal static class Bc7
 				int v = (64 - w) * endpoints[pair + c] + w * endpoints[pair + c + 4];
 				int target = c;
 				if ( rotation != 0 ) target = c == 3 ? rotation - 1 : c == rotation - 1 ? 3 : c;
-				rgba[4*i + target] = (byte)((v + 32) >> 6);
+				rgba[4 * i + target] = (byte)((v + 32) >> 6);
 			}
 		}
 	}
@@ -151,12 +151,12 @@ internal static class Bc7
 		var result = new byte[checked(width * height * 4)];
 		Span<byte> tile = stackalloc byte[64];
 		for ( int y = 0; y < height; y += 4 )
-		for ( int x = 0; x < width; x += 4, at += 16 )
-		{
-			DecodeBlock( texture.Pixels.AsSpan( at, 16 ), tile );
-			for ( int row = 0; row < 4 && y + row < height; ++row )
-				tile.Slice( row * 16, 4 * Math.Min( width - x, 4 ) ).CopyTo( result.AsSpan( ((y + row)*width + x)*4 ) );
-		}
+			for ( int x = 0; x < width; x += 4, at += 16 )
+			{
+				DecodeBlock( texture.Pixels.AsSpan( at, 16 ), tile );
+				for ( int row = 0; row < 4 && y + row < height; ++row )
+					tile.Slice( row * 16, 4 * Math.Min( width - x, 4 ) ).CopyTo( result.AsSpan( ((y + row) * width + x) * 4 ) );
+			}
 		return new( width, height, 1, ImageFormat.RGBA8888, result );
 	}
 }

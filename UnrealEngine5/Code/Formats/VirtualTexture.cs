@@ -115,20 +115,20 @@ internal sealed partial record CookedTexture
 				int h = (Math.Max( 1, height >> i ) + layout.Block - 1) / layout.Block;
 				var map = maps[i];
 				for ( int y = 0; y < map.Rows; ++y )
-				for ( int x = 0; x < map.Columns; ++x )
-				{
-					int index = map.Tile( x, y );
-					if ( index == -1 ) continue;
-					long offset = bases[i] + (long)index * stride;
-					if ( offset < 0 || offset > size - stride ) throw new InvalidDataException( "Virtual tile outside chunk." );
-					int bytes = Math.Min( edge, w - x * edge ) * layout.Bytes;
-					for ( int row = 0; row < Math.Min( edge, h - y * edge ); ++row )
+					for ( int x = 0; x < map.Columns; ++x )
 					{
-						int src = (int)offset + ((row + inset) * pitch + inset) * layout.Bytes;
-						int dst = total - starts[i] + ((y * edge + row) * w + x * edge) * layout.Bytes;
-						data.AsSpan( src, bytes ).CopyTo( pixels.AsSpan( dst ) );
+						int index = map.Tile( x, y );
+						if ( index == -1 ) continue;
+						long offset = bases[i] + (long)index * stride;
+						if ( offset < 0 || offset > size - stride ) throw new InvalidDataException( "Virtual tile outside chunk." );
+						int bytes = Math.Min( edge, w - x * edge ) * layout.Bytes;
+						for ( int row = 0; row < Math.Min( edge, h - y * edge ); ++row )
+						{
+							int src = (int)offset + ((row + inset) * pitch + inset) * layout.Bytes;
+							int dst = total - starts[i] + ((y * edge + row) * w + x * edge) * layout.Bytes;
+							data.AsSpan( src, bytes ).CopyTo( pixels.AsSpan( dst ) );
+						}
 					}
-				}
 			}
 		}
 		return new( Math.Max( 1, width >> first ), Math.Max( 1, height >> first ), count - first, layout.Format, pixels );

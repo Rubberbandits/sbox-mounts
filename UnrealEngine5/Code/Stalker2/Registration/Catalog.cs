@@ -78,10 +78,10 @@ internal sealed class Catalog
 		VariationColors = new( () => VariationPalette.Load( this ) );
 		WindowColors = new( () => ArchitecturePaint.Palette( this ) );
 		World.Templates = new( IsMesh, MaterialId, path => IsMesh( path ) ? Assets[path].Chunk : null, IsVolumeMaterial )
-			{
-				Bones = new WorldBones( this ),
-				IsPrefab = path => path != null && Assets.TryGetValue( path, out var asset ) && asset.Class == "PrefabAsset"
-			};
+		{
+			Bones = new WorldBones( this ),
+			IsPrefab = path => path != null && Assets.TryGetValue( path, out var asset ) && asset.Class == "PrefabAsset"
+		};
 		meshNames = new( () => Assets.Where( a => a.Value.Class == "StaticMesh" )
 			.GroupBy( a => Path.GetFileName( a.Key ), StringComparer.OrdinalIgnoreCase )
 			.Where( g => g.Count() == 1 ).ToDictionary( g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase ) );
@@ -175,8 +175,8 @@ internal sealed class Catalog
 	public IEnumerable<(int X, int Y, RoadTile Tile)> RoadNeighbours( int x, int y )
 	{
 		for ( int j = y - 1; j <= y + 1; ++j )
-		for ( int i = x - 1; i <= x + 1; ++i )
-			if ( Roads( i, j ) is { } tile ) yield return (i, j, tile);
+			for ( int i = x - 1; i <= x + 1; ++i )
+				if ( Roads( i, j ) is { } tile ) yield return (i, j, tile);
 	}
 
 	public Func<string, CookedTexture> GroundTextures()
@@ -412,7 +412,7 @@ internal sealed class Catalog
 			result.CanopyCards = result.ShadingModel == 6 && (
 				sourceName.Contains( "/nature/trees/", StringComparison.OrdinalIgnoreCase ) ||
 				sourceName.Contains( "/nature/bush/", StringComparison.OrdinalIgnoreCase ) ||
-				Family( "tre_" ) || Family( "bush_" ) );
+				Family( "tre_" ) || Family( "bush_" ));
 			// Acacia cards are mostly wound downwards. The native two-sided
 			// surface already turns those normals toward the eye. Reversing them
 			// again forces the environment BRDF to grazing across entire leaves.

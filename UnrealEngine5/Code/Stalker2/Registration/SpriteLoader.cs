@@ -56,12 +56,12 @@ internal sealed record SpriteSheet( IoChunk? Atlas, int Columns, int Rows, int X
 			float u = (i % 64 - 31.5f) / 32, v = (i / 64 - 31.5f) / 32;
 			float a = Shape switch
 			{
-				ParticleShape.Spark => MathF.Max( 0, 1 - 25*u*u - v*v ),
-				ParticleShape.Ring => 0.45f * MathF.Max( 0, 1 - 6 * MathF.Abs( MathF.Sqrt( u*u + v*v ) - 0.72f ) ),
-				_ => MathF.Max( 0, 1 - u*u - v*v )
+				ParticleShape.Spark => MathF.Max( 0, 1 - 25 * u * u - v * v ),
+				ParticleShape.Ring => 0.45f * MathF.Max( 0, 1 - 6 * MathF.Abs( MathF.Sqrt( u * u + v * v ) - 0.72f ) ),
+				_ => MathF.Max( 0, 1 - u * u - v * v )
 			};
-			pixels[4*i] = pixels[4*i+1] = pixels[4*i+2] = 255;
-			pixels[4*i+3] = (byte)(255 * a * a);
+			pixels[4 * i] = pixels[4 * i + 1] = pixels[4 * i + 2] = 255;
+			pixels[4 * i + 3] = (byte)(255 * a * a);
 		}
 		return new( 64, 64, 1, ImageFormat.RGBA8888, pixels );
 	}
@@ -78,15 +78,20 @@ internal sealed class SpriteLoader( Catalog catalog, Func<SpriteSheet> read ) : 
 		if ( !name.EndsWith( ".vtex", StringComparison.OrdinalIgnoreCase ) ||
 			 !int.TryParse( name[..^5], out int frame ) || (uint)frame >= source.Value.Columns * source.Value.Rows ) return null;
 		return new Base.TextureLoader( _ => source.Value.Frame( current ?? source.Value.Read( catalog ), frame ) )
-			{ Flags = ResourceFlags.DeveloperOnly };
+		{ Flags = ResourceFlags.DeveloperOnly };
 	}
 
 	protected override object Load()
 	{
 		var sheet = source.Value;
 		int count = sheet.Columns * sheet.Rows;
-		var animation = new Sprite.Animation { Name = "default", FrameRate = Math.Clamp( count, 1, 30 ),
-			Origin = new Vector2( 0.5f, 0.5f ), Frames = [] };
+		var animation = new Sprite.Animation
+		{
+			Name = "default",
+			FrameRate = Math.Clamp( count, 1, 30 ),
+			Origin = new Vector2( 0.5f, 0.5f ),
+			Frames = []
+		};
 		current = sheet.Read( catalog );
 		try
 		{

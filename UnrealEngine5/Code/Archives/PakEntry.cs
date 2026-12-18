@@ -154,8 +154,10 @@ internal sealed class PakEntry : Stream
 	}
 	public override long Seek( long offset, SeekOrigin origin ) => Position = checked(offset + (origin switch
 	{
-		SeekOrigin.Begin => 0, SeekOrigin.Current => Position, SeekOrigin.End => Length,
-		_ => throw new ArgumentOutOfRangeException( nameof(origin) )
+		SeekOrigin.Begin => 0,
+		SeekOrigin.Current => Position,
+		SeekOrigin.End => Length,
+		_ => throw new ArgumentOutOfRangeException( nameof( origin ) )
 	}));
 	public override bool CanRead => true;
 	public override bool CanSeek => true;

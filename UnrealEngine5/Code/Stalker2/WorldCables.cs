@@ -14,7 +14,7 @@ internal static class WorldCables
 	const ulong StaticMesh = 0x407cde1a593e47cf, SceneComponent = 0x6173746e69679569;
 
 	internal static void Register( Base.AssetRegistry assets, Catalog catalog ) =>
-		assets.WorldMesh( Path, (_, key) => Load( catalog, key ) );
+		assets.WorldMesh( Path, ( _, key ) => Load( catalog, key ) );
 
 	internal static bool Read( ZenPackage package, int component, ulong packageId, out MeshPlacement cable,
 		out int mesh, out string material )

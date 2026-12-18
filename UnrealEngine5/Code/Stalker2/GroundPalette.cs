@@ -56,7 +56,8 @@ internal static class GroundPalette
 		"dry_soil" => (13, ArrayFolder + "T_Dry_soil_T_ter_sand_field_DP"),
 		"swamp_green" => (15, ArrayFolder + "T_Swamp_T_ter_swamp_01_DP"),
 		// No matching detail map. Retain the original colour fallback.
-		"steppe_dry" => (10, null), "sircaa" => (13, null),
+		"steppe_dry" => (10, null),
+		"sircaa" => (13, null),
 		_ => throw new ArgumentOutOfRangeException( nameof( layer ) )
 	};
 

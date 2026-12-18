@@ -35,7 +35,9 @@ internal static partial class Exports
 				if ( field.IsZero ) continue;
 				array.BaseStream.Position += field.Index switch
 				{
-					3 => 16, 5 => 4, 0 or 1 or 2 or 6 or 7 or 8 or 10 or 13 or 15 or 26 => 1,
+					3 => 16,
+					5 => 4,
+					0 or 1 or 2 or 6 or 7 or 8 or 10 or 13 or 15 or 26 => 1,
 					_ => throw new NotSupportedException( $"Unknown array texture field {field.Index}." )
 				};
 			}
@@ -56,7 +58,9 @@ internal static partial class Exports
 				if ( field.IsZero ) continue;
 				cube.BaseStream.Position += field.Index switch
 				{
-					0 => 16, 2 => 4, 3 or 8 or 12 => 1,
+					0 => 16,
+					2 => 4,
+					3 or 8 or 12 => 1,
 					_ => throw new NotSupportedException( $"Unknown cube field {field.Index}." )
 				};
 			}
@@ -172,7 +176,9 @@ internal static partial class Exports
 					foreach ( var field in UnversionedProperties.ReadHeader( r ) )
 						if ( !field.IsZero ) r.BaseStream.Position += field.Index switch
 						{
-							0 or 1 => 24, 2 => 8, _ => throw new NotSupportedException( "Unknown bounds field." )
+							0 or 1 => 24,
+							2 => 8,
+							_ => throw new NotSupportedException( "Unknown bounds field." )
 						};
 					break;
 				default: throw new NotSupportedException( $"Static mesh property {slot.Index} in {package.Name}." );
@@ -208,7 +214,9 @@ internal static partial class Exports
 					foreach ( var uv in UnversionedProperties.ReadHeader( r ) )
 						if ( !uv.IsZero ) r.BaseStream.Position += uv.Index switch
 						{
-							0 or 1 => 1, >= 2 and <= 5 => 4, _ => throw new NotSupportedException( "Unknown UV channel field." )
+							0 or 1 => 1,
+							>= 2 and <= 5 => 4,
+							_ => throw new NotSupportedException( "Unknown UV channel field." )
 						};
 					break;
 				default: throw new NotSupportedException( "Unknown material slot field." );

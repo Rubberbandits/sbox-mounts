@@ -28,7 +28,7 @@ internal sealed record MaterialShaderMap( byte Quality, bool Present, bool Valid
 		for ( int i = 0; i < count; ++i )
 		{
 			offsets[i] = r.ReadInt32();
-			if ( (i == 0 ? offsets[i] != 0 : offsets[i] <= offsets[i-1]) || r.ReadByte() != 4 )
+			if ( (i == 0 ? offsets[i] != 0 : offsets[i] <= offsets[i - 1]) || r.ReadByte() != 4 )
 				throw new InvalidDataException( "Invalid shader map directory." );
 			quality[i] = r.ReadByte();
 			if ( quality[i] > 4 ) throw new InvalidDataException( "Invalid shader quality." );
@@ -39,7 +39,7 @@ internal sealed record MaterialShaderMap( byte Quality, bool Present, bool Valid
 		var result = new MaterialShaderMap[count];
 		for ( int i = 0; i < count; ++i )
 		{
-			long end = start + offsets[i+1];
+			long end = start + offsets[i + 1];
 			if ( end > start + size || end - r.BaseStream.Position < 4 )
 				throw new InvalidDataException( "Shader record outside block." );
 			result[i] = Record( table, r, quality[i], end, shaderDetails );

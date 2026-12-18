@@ -86,7 +86,7 @@ internal static class PrefabAnchors
 				poses.Add( new( p.World ) );
 			}
 			foreach ( var poses in sector.Placed.Values )
-				poses.Sort( (a, b) => a.Pose.Position.x.CompareTo( b.Pose.Position.x ) );
+				poses.Sort( ( a, b ) => a.Pose.Position.x.CompareTo( b.Pose.Position.x ) );
 			foreach ( var family in group.SelectMany( c => c.Data.PrefabPieces ).GroupBy( p => p.Family ) )
 			{
 				FindAnchors( sector, family.ToList() );

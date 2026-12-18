@@ -36,7 +36,8 @@ internal sealed class WorldLoader( Catalog catalog ) : SceneLoader<Base.GameMoun
 		var env = weather.Value;
 		var camera = new GameObject( true, "World camera" )
 		{
-			WorldPosition = start, WorldRotation = Rotation.From( 23, 137, 0 )
+			WorldPosition = start,
+			WorldRotation = Rotation.From( 23, 137, 0 )
 		}.AddComponent<CameraComponent>();
 		camera.ZFar = 50000;
 		camera.BackgroundColor = new( 0.43f, 0.56f, 0.7f );

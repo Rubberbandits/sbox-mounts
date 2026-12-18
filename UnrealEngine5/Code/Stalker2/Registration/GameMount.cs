@@ -42,14 +42,15 @@ public sealed class GameMount : Base.GameMount
 				case "PaperSprite":
 					assets.Sprite( $"sprites{path.ToLowerInvariant()}.sprite", new SpriteLoader( catalog, () => Effects.Paper( catalog, entry.Chunk ) ) ); break;
 				case "StaticMesh":
-					assets.StaticMesh( path, (world, slots) => meshes.Read( entry.Chunk, world, slots ),
+					assets.StaticMesh( path, ( world, slots ) => meshes.Read( entry.Chunk, world, slots ),
 						() => catalog.CollisionMesh( entry.Chunk ) );
 					if ( WorldComponents.IsClutter( path ) )
 						assets.Clutter( FoliageLoader.PathFor( path ), new FoliageLoader( path ) );
 					break;
 				case "SkeletalMesh": assets.SkeletalMesh( path, () => catalog.Character( entry.Chunk ) ); break;
 				case "Skeleton": assets.Skeleton( path, () => catalog.Skeleton( entry.Chunk ) ); break;
-				case "AnimMontage": assets.Animation( path, () => Montage.Clip( catalog, entry.Chunk ),
+				case "AnimMontage":
+					assets.Animation( path, () => Montage.Clip( catalog, entry.Chunk ),
 					slot => Montage.Clip( catalog, entry.Chunk, slot ) ); break;
 				case "AnimSequence": assets.Animation( path, () => catalog.Animation( entry.Chunk ) ); break;
 				case "AkAudioEvent":

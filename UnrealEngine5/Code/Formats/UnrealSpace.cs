@@ -41,8 +41,8 @@ internal static class UnrealSpace
 		{
 			Rotation halfTurn = (y, z) switch
 			{
-				(true, true) => new( 1, 0, 0, 0 ),
-				(true, false) => new( 0, 0, 1, 0 ),
+				(true, true ) => new( 1, 0, 0, 0 ),
+				(true, false ) => new( 0, 0, 1, 0 ),
 				_ => new( 0, 1, 0, 0 )
 			};
 			transform.Rotation *= halfTurn;

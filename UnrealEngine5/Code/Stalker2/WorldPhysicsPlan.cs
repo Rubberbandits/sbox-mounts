@@ -99,8 +99,10 @@ internal sealed class WorldPhysicsPlan
 			group.Items.Sort( Compare );
 			batches.Add( new( key.Mesh, key.Mirror, false, group.Items.ToArray(), key.Cell )
 			{
-				ArchitectureLayer = key.ArchitectureLayer, Cluster = key.Cluster,
-				PhysicsOnly = true, Tier = WorldLod.Collision
+				ArchitectureLayer = key.ArchitectureLayer,
+				Cluster = key.Cluster,
+				PhysicsOnly = true,
+				Tier = WorldLod.Collision
 			} );
 			foreach ( int i in group.Windows ) memberships[i].Add( key );
 		}

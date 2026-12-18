@@ -62,7 +62,7 @@ internal sealed class StaticMeshLoader( Func<bool, string, StaticMeshAsset> read
 		foreach ( var child in children )
 			if ( child.Tier == tier )
 				return "/" + (mirror ? child.Mirrored : child.Stem) + (overrides == null ? "" : "-" + overrides) + ".vmdl";
-		throw new ArgumentOutOfRangeException( nameof(tier) );
+		throw new ArgumentOutOfRangeException( nameof( tier ) );
 	}
 
 	internal static bool TryWorldChild( string name, out bool mirror, out string overrides, out WorldLod tier )

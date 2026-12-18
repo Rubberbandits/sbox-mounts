@@ -66,10 +66,10 @@ internal sealed class PrefabLayout
 		var result = new Vector3( initial, initial, initial );
 		int start = line.IndexOf( '(' ), end = line.IndexOf( ')' );
 		if ( start < 0 || end <= start ) throw new InvalidDataException( "Invalid prefab vector." );
-		foreach ( string pair in line[(start+1)..end].Split( ',' ) )
+		foreach ( string pair in line[(start + 1)..end].Split( ',' ) )
 		{
 			int split = pair.IndexOf( '=' );
-			if ( split < 0 || !float.TryParse( pair[(split+1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out float v ) )
+			if ( split < 0 || !float.TryParse( pair[(split + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out float v ) )
 				throw new InvalidDataException( "Invalid prefab coordinate." );
 			switch ( pair[..split].Trim() )
 			{

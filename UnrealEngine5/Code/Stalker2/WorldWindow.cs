@@ -46,8 +46,12 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	// need terrain below the local camera's foliage or skyline.
 	internal WorldRequest ForPhysics() => this with
 	{
-		Foliage = 0, DistantFoliageMetres = 0, DistantGeometryMetres = 0,
-		RenderGeometryMetres = 0, MidGeometryMetres = 0, FarGeometryMetres = 0
+		Foliage = 0,
+		DistantFoliageMetres = 0,
+		DistantGeometryMetres = 0,
+		RenderGeometryMetres = 0,
+		MidGeometryMetres = 0,
+		FarGeometryMetres = 0
 	};
 
 	internal bool MovedFrom( Vector3 previousCm, bool includeHeight )
@@ -252,8 +256,13 @@ internal sealed class WorldWindow
 		CancellationToken cancellation, bool physicsOnly, IReadOnlyList<WorldWindow> shared )
 	{
 		cancellation.ThrowIfCancellationRequested();
-		var window = new WorldWindow { Request = request, IsPhysicsOnly = physicsOnly,
-			geometryCm = request.GeometryCm, renderCm = request.ProxyStartCm };
+		var window = new WorldWindow
+		{
+			Request = request,
+			IsPhysicsOnly = physicsOnly,
+			geometryCm = request.GeometryCm,
+			renderCm = request.ProxyStartCm
+		};
 		bool Cached( WorldCell cell, out (WorldContent Data, byte[] Payload) value )
 		{
 			if ( previous != null && previous.cache.TryGetValue( cell, out value ) ) return true;
@@ -408,8 +417,8 @@ internal sealed class WorldWindow
 		}
 		if ( !physicsOnly )
 		{
-			window.Lights.Sort( (a, b) => (a.World.Position - focus).LengthSquared.CompareTo( (b.World.Position - focus).LengthSquared ) );
-			window.Decals.Sort( (a, b) => (a.Pose.Position - focus).LengthSquared.CompareTo( (b.Pose.Position - focus).LengthSquared ) );
+			window.Lights.Sort( ( a, b ) => (a.World.Position - focus).LengthSquared.CompareTo( (b.World.Position - focus).LengthSquared ) );
+			window.Decals.Sort( ( a, b ) => (a.Pose.Position - focus).LengthSquared.CompareTo( (b.Pose.Position - focus).LengthSquared ) );
 		}
 		// Warm the nearest usable materials, including a few spares for native
 		// resource failures. Keep the complete candidate list for tools and refill.
@@ -494,7 +503,7 @@ internal sealed class WorldWindow
 			else distantProps.AddRange( nearby.Where( p => PowerLines.IsNetwork( p.Mesh ) && !included.Contains( p ) ) );
 			window.tiers = new WorldTierPlan( window, request, previous?.tiers, distantProps, cancellation );
 		}
-		window.Sounds.Sort( (a, b) =>
+		window.Sounds.Sort( ( a, b ) =>
 		{
 			// Keep event-less actor positions available for inspection, after playable sources.
 			int order = b.PlaysOnStart.CompareTo( a.PlaysOnStart );

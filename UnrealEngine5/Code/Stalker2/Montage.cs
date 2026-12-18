@@ -30,12 +30,12 @@ internal static class Montage
 		var data = p.ExportBytes( i );
 		for ( int at = (int)r.BaseStream.Position + 4; at <= Math.Min( data.Length - 23, 4194304 ); at++ )
 		{
-			if ( data[at] != 0 || data[at+1] != 5 || data[at+10] != 0 || data[at+11] != 3 ||
-				BitConverter.ToInt32( data[(at-4)..] ) is < 1 or > 32 ||
-				BitConverter.ToUInt32( data[(at+2)..] ) >= p.Names.Length ||
-				BitConverter.ToInt32( data[(at+12)..] ) is < 1 or > 4096 ||
-				data[at+16] != 0x80 || data[at+17] != 0x0d ) continue;
-			int count = BitConverter.ToInt32( data[(at-4)..] );
+			if ( data[at] != 0 || data[at + 1] != 5 || data[at + 10] != 0 || data[at + 11] != 3 ||
+				BitConverter.ToInt32( data[(at - 4)..] ) is < 1 or > 32 ||
+				BitConverter.ToUInt32( data[(at + 2)..] ) >= p.Names.Length ||
+				BitConverter.ToInt32( data[(at + 12)..] ) is < 1 or > 4096 ||
+				data[at + 16] != 0x80 || data[at + 17] != 0x0d ) continue;
+			int count = BitConverter.ToInt32( data[(at - 4)..] );
 			var tracks = new List<Slot>();
 			r.BaseStream.Position = at;
 			for ( int slot = 0; slot < count; slot++ )
@@ -96,7 +96,7 @@ internal static class Montage
 		for ( int i = 0; i < frames.Length; i++ )
 		{
 			float time = i / rate;
-			while ( current + 1 < parts.Length && (current < 0 || parts[current+1].Start <= time) )
+			while ( current + 1 < parts.Length && (current < 0 || parts[current + 1].Start <= time) )
 			{
 				var next = parts[++current];
 				clip = next.Path == parts[0].Path ? source : read( next.Path );

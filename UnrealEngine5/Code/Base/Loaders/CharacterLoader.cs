@@ -90,10 +90,14 @@ internal sealed class CharacterLoader( Func<SkeletalMesh> read ) : ResourceLoade
 				var skin = asset.Weights[source];
 				vertices[i] = new()
 				{
-					Position = v.Position, Normal = v.Normal, Tangent = v.Tangent,
+					Position = v.Position,
+					Normal = v.Normal,
+					Tangent = v.Tangent,
 					TexCoord0 = new( v.TexCoord0.x, v.TexCoord0.y ),
-					TexCoord1 = new( v.TexCoord1.x, v.TexCoord1.y ), Color = Color32.White,
-					Indices = skin.Indices, Weights = skin.Weights
+					TexCoord1 = new( v.TexCoord1.x, v.TexCoord1.y ),
+					Color = Color32.White,
+					Indices = skin.Indices,
+					Weights = skin.Weights
 				};
 			}
 			var indices = asset.Lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ).ToArray();

@@ -32,29 +32,29 @@ internal sealed partial record CookedTexture
 		float radialPower = inputs?.RadialPower ?? 0;
 		byte min = 255, max = 0;
 		for ( int y = 0; y < height; y++ )
-		for ( int x = 0; x < width; x++ )
-		{
-			int dst = 4 * (y * width + x);
-			if ( source != null )
+			for ( int x = 0; x < width; x++ )
 			{
-				int rgb = 4 * ((y * source.Height / height) * source.Width + x * source.Width / width);
-				pixels[dst] = source.Pixels[rgb];
-				pixels[dst+1] = source.Pixels[rgb+1];
-				pixels[dst+2] = source.Pixels[rgb+2];
+				int dst = 4 * (y * width + x);
+				if ( source != null )
+				{
+					int rgb = 4 * ((y * source.Height / height) * source.Width + x * source.Width / width);
+					pixels[dst] = source.Pixels[rgb];
+					pixels[dst + 1] = source.Pixels[rgb + 1];
+					pixels[dst + 2] = source.Pixels[rgb + 2];
+				}
+				else pixels[dst] = pixels[dst + 1] = pixels[dst + 2] = 255; // DecalDefinition.Tint carries the color.
+				int alpha = 4 * ((y * mask.Height / height) * mask.Width + x * mask.Width / width);
+				byte coverage = opacity.Pixels[alpha + channel];
+				if ( radialPower > 0 )
+				{
+					float u = (2 * x + 1f) / width - 1, v = (2 * y + 1f) / height - 1;
+					float fade = Math.Clamp( 1 - u * u - v * v, 0, 1 );
+					coverage = (byte)(coverage * (radialPower == 1 ? fade : MathF.Pow( fade, radialPower )));
+				}
+				pixels[dst + 3] = coverage;
+				min = Math.Min( min, coverage );
+				max = Math.Max( max, coverage );
 			}
-			else pixels[dst] = pixels[dst+1] = pixels[dst+2] = 255; // DecalDefinition.Tint carries the color.
-			int alpha = 4 * ((y * mask.Height / height) * mask.Width + x * mask.Width / width);
-			byte coverage = opacity.Pixels[alpha + channel];
-			if ( radialPower > 0 )
-			{
-				float u = (2*x + 1f) / width - 1, v = (2*y + 1f) / height - 1;
-				float fade = Math.Clamp( 1 - u*u - v*v, 0, 1 );
-				coverage = (byte)(coverage * (radialPower == 1 ? fade : MathF.Pow( fade, radialPower )));
-			}
-			pixels[dst+3] = coverage;
-			min = Math.Min( min, coverage );
-			max = Math.Max( max, coverage );
-		}
 		// Reject a constant coverage swatch on a tint-only mark. Rendering it
 		// would project a billboard-sized solid rectangle onto nearby surfaces.
 		if ( max == 0 || source == null && min == max ) return null;
@@ -75,8 +75,8 @@ internal sealed partial record CookedTexture
 		{
 			float roughness = rho != null ? rho.Pixels[i] / 255f : inputs.Value.Roughness.Value;
 			data[i] = Pack( roughness * scale );
-			data[i+1] = metal;
-			data[i+2] = data[i+3] = 255; // Blue is opacity in RHO, never AO.
+			data[i + 1] = metal;
+			data[i + 2] = data[i + 3] = 255; // Blue is opacity in RHO, never AO.
 		}
 		return new( rho?.Width ?? 1, rho?.Height ?? 1, 1, ImageFormat.RGBA8888, data );
 	}

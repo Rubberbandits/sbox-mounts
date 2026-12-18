@@ -158,7 +158,7 @@ internal sealed record FoliageBatch( string[] Meshes, Vector3 MinCm, Vector3 Max
 						b.Flags != p.BulkMap[0].Flags || b.Offset != offset || b.Size != count * range.Stride ||
 						offset + b.Size > 64 * 1024 * 1024 ) throw new InvalidDataException( "Invalid foliage bulk range." );
 					if ( supported ) Clusters.Add( new( mesh, name, group, range, count, (int)offset, near, far )
-						{ FadeInEndCm = fadeIn, FadeOutStartCm = fadeOut } );
+					{ FadeInEndCm = fadeIn, FadeOutStartCm = fadeOut } );
 					offset += b.Size;
 				}
 			}

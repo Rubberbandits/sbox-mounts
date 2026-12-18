@@ -263,7 +263,7 @@ internal sealed partial class WorldComponents( ZenPackage package, Func<string, 
 		string key = !scatter && component.Materials != null ? Catalog.MaterialKey( component.Materials ) : null;
 		result.Scene.Meshes.Add( new( Path.GetFileName( component.Mesh ), component.Mesh, pose,
 			component.Collision && !scatter, scatter, key )
-			{ HideRenderer = WorldVisibility.CollisionOnly( component ), PrefabId = owner?.Id } );
+		{ HideRenderer = WorldVisibility.CollisionOnly( component ), PrefabId = owner?.Id } );
 		return true;
 	}
 
@@ -432,7 +432,7 @@ internal sealed partial class WorldComponents( ZenPackage package, Func<string, 
 				bool scatter = IsClutter( part.Mesh );
 				string key = !scatter && part.Materials != null ? Catalog.MaterialKey( part.Materials ) : null;
 				result.Scene.Meshes.Add( new( Path.GetFileName( part.Mesh ), part.Mesh, pose, part.Collision && !scatter, scatter, key )
-					{ HideRenderer = WorldVisibility.CollisionOnly( part ) } );
+				{ HideRenderer = WorldVisibility.CollisionOnly( part ) } );
 				if ( !Has( 4 ) ) result.Inherited++;
 				return true;
 			}
@@ -553,7 +553,7 @@ internal sealed partial class WorldComponents( ZenPackage package, Func<string, 
 		if ( shift == 0 )
 		{
 			result.Scene.Meshes.Add( new( name, mesh, world, collision, clutter, overrides )
-				{ HideRenderer = WorldVisibility.CollisionOnly( component ) } );
+			{ HideRenderer = WorldVisibility.CollisionOnly( component ) } );
 			return true;
 		}
 

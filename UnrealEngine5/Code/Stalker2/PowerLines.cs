@@ -33,7 +33,7 @@ internal sealed class PowerLines( Vector3 focus, float radius )
 			source.Sections.Length != 1 || source.Sections[0].Triangles != (rows - 1) * 12 ) return null;
 		var rings = source.Vertices.AsSpan().ToArray();
 		static int Row( Vertex v ) => (int)MathF.Round( v.Position.x * (rows - 1) / Length );
-		Array.Sort( rings, (a, b) => Row( a ) == Row( b ) ?
+		Array.Sort( rings, ( a, b ) => Row( a ) == Row( b ) ?
 			b.TexCoord0.x.CompareTo( a.TexCoord0.x ) : Row( a ).CompareTo( Row( b ) ) );
 		for ( int i = 0; i < rings.Length; ++i )
 		{

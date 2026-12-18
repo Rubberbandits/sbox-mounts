@@ -40,7 +40,9 @@ internal static class Effects
 			int cols = 1, rows = 1;
 			var kind = e.Class switch
 			{
-				Mesh or MeshModule => RendererKind.Mesh, Ribbon => RendererKind.Ribbon, _ => RendererKind.Sprite
+				Mesh or MeshModule => RendererKind.Mesh,
+				Ribbon => RendererKind.Ribbon,
+				_ => RendererKind.Sprite
 			};
 			if ( Has( 0 ) )
 			{
@@ -54,10 +56,10 @@ internal static class Effects
 					if ( first is < 1 or > 64 ) continue;
 					for ( int k = offset + 4; k <= Math.Min( data.Length - 4, offset + 8192 ); k++ )
 					{
-						if ( data[k+3] != 255 || data[k+2] != 255 ) continue;
+						if ( data[k + 3] != 255 || data[k + 2] != 255 ) continue;
 						string path = p.ImportedPath( BitConverter.ToInt32( data[k..] ) );
 						if ( path == null ) continue;
-						if ( models.Count < first && data[k-4] == 0x80 && data[k-3] == 0x19 &&
+						if ( models.Count < first && data[k - 4] == 0x80 && data[k - 3] == 0x19 &&
 							catalog.IsMesh( path ) && !path.EndsWith( "/SM_ErrorCube", StringComparison.OrdinalIgnoreCase ) )
 							models.Add( path );
 						else if ( catalog.MaterialId( path ) != 0 ) { material = path; break; }
@@ -139,8 +141,8 @@ internal static class Effects
 		foreach ( string token in n.Split( '_', '-' ) )
 		{
 			int i = token.IndexOf( 'x' );
-			if ( i < 1 || !int.TryParse( token[..i], out int x ) || !int.TryParse( token[(i+1)..], out int y ) ||
-				x is < 1 or > 64 || y is < 1 or > 64 || x*y > 256 ) continue;
+			if ( i < 1 || !int.TryParse( token[..i], out int x ) || !int.TryParse( token[(i + 1)..], out int y ) ||
+				x is < 1 or > 64 || y is < 1 or > 64 || x * y > 256 ) continue;
 			(columns, rows) = (x, y);
 			return true;
 		}

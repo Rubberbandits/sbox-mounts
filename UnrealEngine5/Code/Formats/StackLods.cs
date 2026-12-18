@@ -72,16 +72,16 @@ internal static class StackLods
 				pixelBudget -= (x1 - x0 + 1) * (y1 - y0 + 1);
 				if ( pixelBudget < 0 ) return [source];
 				for ( int py = y0; py <= y1; py++ )
-				for ( int px = x0; px <= x1; px++ )
-				{
-					float s = ((px - a.x) * v.y - (py - a.y) * v.x) / area;
-					float r = (u.x * (py - a.y) - u.y * (px - a.x)) / area;
-					if ( s < 0 || r < 0 || s + r > 1 ) continue;
-					float depth = a.z + s * u.z + r * v.z;
-					int pixel = py * Resolution + px;
-					if ( area < 0 && depth < minDepth[pixel] ) { minDepth[pixel] = depth; front[pixel] = t; }
-					if ( area > 0 && depth > maxDepth[pixel] ) { maxDepth[pixel] = depth; back[pixel] = t; }
-				}
+					for ( int px = x0; px <= x1; px++ )
+					{
+						float s = ((px - a.x) * v.y - (py - a.y) * v.x) / area;
+						float r = (u.x * (py - a.y) - u.y * (px - a.x)) / area;
+						if ( s < 0 || r < 0 || s + r > 1 ) continue;
+						float depth = a.z + s * u.z + r * v.z;
+						int pixel = py * Resolution + px;
+						if ( area < 0 && depth < minDepth[pixel] ) { minDepth[pixel] = depth; front[pixel] = t; }
+						if ( area > 0 && depth > maxDepth[pixel] ) { maxDepth[pixel] = depth; back[pixel] = t; }
+					}
 			}
 			for ( int i = 0; i < count; i++ )
 			{

@@ -294,17 +294,29 @@ public sealed partial class WorldStream
 		}
 		return new WorldStreamingStatus
 		{
-			IsRunning = true, HasWindow = applies, CoversPosition = covered, HasTerrain = hasTerrain,
-			PhysicsOnly = choice >= 0 && !visual, CollisionEnabled = Collision,
-			WaitingForSource = waitingForSource, WaitingForCamera = waitingForSource && waitingForCamera,
-			Updating = updating, Reading = readingRegion, PendingTerrain = progress?.Terrain ?? 0,
-			TotalBatches = progress?.Total ?? 0, PendingBatches = remaining, FailedBatches = progress?.Failed ?? 0,
+			IsRunning = true,
+			HasWindow = applies,
+			CoversPosition = covered,
+			HasTerrain = hasTerrain,
+			PhysicsOnly = choice >= 0 && !visual,
+			CollisionEnabled = Collision,
+			WaitingForSource = waitingForSource,
+			WaitingForCamera = waitingForSource && waitingForCamera,
+			Updating = updating,
+			Reading = readingRegion,
+			PendingTerrain = progress?.Terrain ?? 0,
+			TotalBatches = progress?.Total ?? 0,
+			PendingBatches = remaining,
+			FailedBatches = progress?.Failed ?? 0,
 			Active = progress == null ? 0 : Math.Max( 0, progress.Total - remaining - progress.Failed ),
-			Queued = Math.Max( 0, remaining - (inFlight ? 1 : 0) ), Loading = inFlight && loading != null,
+			Queued = Math.Max( 0, remaining - (inFlight ? 1 : 0) ),
+			Loading = inFlight && loading != null,
 			Placing = inFlight && (placing != null || replacement.HasValue),
-			PendingDecals = visual ? pendingDecals.Count : 0, PendingAudio = visual ? pendingAudio.Count : 0,
+			PendingDecals = visual ? pendingDecals.Count : 0,
+			PendingAudio = visual ? pendingAudio.Count : 0,
 			PendingPrefabs = applies ? PendingPrefabs( index ) : 0,
-			PendingHandoffs = visual ? handoff.Pending : 0, Failure = error,
+			PendingHandoffs = visual ? handoff.Pending : 0,
+			Failure = error,
 			Warning = progress?.Warning ?? (visual ? warning : null)
 		};
 	}

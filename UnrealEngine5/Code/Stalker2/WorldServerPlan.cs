@@ -83,7 +83,10 @@ internal sealed class WorldServerPlan
 
 		var plan = new WorldServerPlan
 		{
-			Focus = focus, Windows = windows, Errors = errors, DecalBudget = decals,
+			Focus = focus,
+			Windows = windows,
+			Errors = errors,
+			DecalBudget = decals,
 			Physics = WorldPhysicsPlan.Build( collision ? windows : [], token )
 		};
 		for ( int i = 0; i < windows.Length; ++i )
