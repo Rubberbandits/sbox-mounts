@@ -1,0 +1,21 @@
+{
+  "Title": "Unreal Engine 5",
+  "Type": "mount",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "unrealengine5",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": [
+    "stalker2"
+  ],
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {}
+}
