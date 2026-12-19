@@ -34,6 +34,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	public int FarGeometryMetres { get; init; }
 	public WorldRendering Rendering { get; init; }
 	public int PrefetchMetres { get; init; }
+	public int ResidentRadius { get; init; }
 	public float RetainVisualCm => Rendering == WorldRendering.Tiered ? RenderRetainCm : 3000;
 	public bool Tiered => FarGeometryMetres > 0;
 	public float CloseCm => (RenderGeometryMetres > 0 ? RenderGeometryMetres : GeometryMetres) * 100f;
@@ -52,6 +53,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 		Foliage = 0,
 		Rendering = WorldRendering.Tiered,
 		PrefetchMetres = 0,
+		ResidentRadius = 0,
 		DistantFoliageMetres = 0,
 		DistantGeometryMetres = 0,
 		RenderGeometryMetres = 0,
@@ -146,6 +148,7 @@ internal sealed class WorldWindow
 	public List<Batch> Geometry { get; } = [];
 	public List<Batch> Scenery { get; } = [];
 	WorldTierPlan tiers;
+	internal WorldResidentPlan ResidentPlan { get; private set; }
 	public List<Batch> Proxies { get; } = [];
 	public List<Batch> Previews { get; } = [];
 	public List<Batch> Cables { get; } = [];
@@ -225,7 +228,10 @@ internal sealed class WorldWindow
 		if ( IsPhysicsOnly && !collision ) yield break;
 		if ( tiers != null )
 		{
-			foreach ( var batch in tiers.Select( collision, failed ) ) yield return batch;
+			foreach ( var batch in tiers.Select( collision, failed ) )
+				if ( ResidentPlan == null || batch.PhysicsOnly || batch.Clutter ) yield return batch;
+			if ( ResidentPlan != null )
+				foreach ( var batch in ResidentPlan.Batches ) yield return batch;
 			yield break;
 		}
 		foreach ( var batch in LoadOrder() )
@@ -445,7 +451,9 @@ internal sealed class WorldWindow
 			_ = DecalProjections.Nearest( window.Decals, decalBudget + 4, Supported ).Count();
 		}
 		cancellation.ThrowIfCancellationRequested();
-		if ( request.DistantGeometryMetres * 100 > window.renderCm )
+		if ( request.Rendering == WorldRendering.ResidentExperiment )
+			window.ResidentPlan = WorldResidentPlan.Read( catalog, request, previous?.ResidentPlan, cancellation );
+		else if ( request.DistantGeometryMetres * 100 > window.renderCm )
 			window.Proxies.AddRange( catalog.World.Architecture.Select( catalog, request, window.near, cancellation,
 				request.Tiered ? window.Previews : null, request.Rendering == WorldRendering.CachedCells
 					? previous?.Proxies.Select( b => b.Key.VisualSource.Value ).ToHashSet() : null ) );

@@ -98,6 +98,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	[Property] public bool BatchArchitecture { get; set; } = true;
 	[Property] public WorldRendering Rendering { get; set; } = WorldRendering.CachedCells;
 	[Property, Range( 0, 150 )] public int PrefetchMetres { get; set; } = 40;
+	[Property] public ResidentExtent ResidentTestExtent { get; set; } = ResidentExtent.Metres500;
 	[Property, Range( 0.5f, 8f )] public float StreamingBudgetMs { get; set; } = 1.5f;
 	[Property, Range( 1, 64 )] public int ColliderBudgetPerFrame { get; set; } = 8;
 	WorldCacheBuild cacheBuild;
@@ -387,6 +388,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		Math.Clamp( GeometryMetres, 50, 250 ) )
 	{
 		Rendering = Rendering,
+		ResidentRadius = Rendering == WorldRendering.ResidentExperiment ? (int)ResidentTestExtent : 0,
 		PrefetchMetres = Rendering == WorldRendering.CachedCells ? Math.Clamp( PrefetchMetres, 0, 150 ) : 0,
 		DistantFoliageMetres = Math.Clamp( DistantFoliageMetres, 0, 250 ),
 		RenderGeometryMetres = Math.Clamp( RenderGeometryMetres, 0, 250 ),
@@ -525,6 +527,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			if ( !key.Cell.HasValue && !key.PhysicsOnly ) RemoveFoliage( key.Mesh );
 		}
 		var sectors = window.Geometry.Concat( window.Scenery ).Concat( window.Proxies ).Select( b => b.Cell.Value ).ToHashSet();
+		if ( window.ResidentPlan != null ) sectors.UnionWith( window.ResidentPlan.Sectors );
 		// Handoff and fallback groups can still own a sector the new plan has left.
 		foreach ( var key in active.Keys )
 			if ( key.Cell is { } sector ) sectors.Add( sector );
