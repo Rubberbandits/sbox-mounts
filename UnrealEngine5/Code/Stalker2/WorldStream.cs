@@ -96,6 +96,13 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	[Property] public bool Collision { get; set; } = true;
 	/// <summary>Combine compatible small, single-level mid and far building sections in Play.</summary>
 	[Property] public bool BatchArchitecture { get; set; } = true;
+	/// <summary>Call from the menu while the player is choosing a character. Safe to stop calling at any time.</summary>
+	public static bool PrepareWorld( string layer )
+	{
+		if ( Application.IsDedicatedServer ) return true;
+		var source = (Sandbox.Mounting.Directory.Get( "stalker2" ) as GameMount)?.WorldCatalog;
+		return source?.Warm( layer ?? "", WorldRequest.OriginCm ).Complete == true;
+	}
 	/// <summary>Combined architecture render objects currently replacing their original pieces.</summary>
 	public int MergedArchitectureGroups => renderGroups?.ActiveArchitecture ?? 0;
 	/// <summary>Optional consolidation after placement. Original visuals are already present.</summary>

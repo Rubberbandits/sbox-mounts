@@ -10,7 +10,14 @@ namespace UnrealEngine5.Stalker2;
 /// <summary>Join the cooked asset classes to installed IoStore chunks. Payloads stay on disk until requested.</summary>
 internal sealed class Catalog
 {
-	internal volatile WorldSceneCache Cache = null;
+	internal volatile WorldSceneCache Cache;
+	readonly Dictionary<string, WorldCacheBuild> builds = [];
+	internal WorldCacheBuild Warm( string layer, Vector3 centre )
+	{
+		if ( !builds.TryGetValue( layer, out var build ) ) builds.Add( layer, build = new( this, layer, centre ) );
+		build.Pump();
+		return build;
+	}
 	internal readonly Lazy<ulong> CacheStamp;
 	internal readonly WorldMeshCache Meshes;
 	internal WorldContent ReadCell( WorldCell cell ) => Cache?.Cell( cell ) ?? World.Read( cell, IsMesh, MaterialId );
