@@ -32,6 +32,8 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	public int RenderGeometryMetres { get; init; }
 	public int MidGeometryMetres { get; init; }
 	public int FarGeometryMetres { get; init; }
+	public WorldRendering Rendering { get; init; }
+	public int PrefetchMetres { get; init; }
 	public bool Tiered => FarGeometryMetres > 0;
 	public float CloseCm => (RenderGeometryMetres > 0 ? RenderGeometryMetres : GeometryMetres) * 100f;
 	public float MidCm => Math.Max( CloseCm, MidGeometryMetres * 100f );
@@ -47,6 +49,8 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	internal WorldRequest ForPhysics() => this with
 	{
 		Foliage = 0,
+		Rendering = WorldRendering.Tiered,
+		PrefetchMetres = 0,
 		DistantFoliageMetres = 0,
 		DistantGeometryMetres = 0,
 		RenderGeometryMetres = 0,
@@ -389,9 +393,17 @@ internal sealed class WorldWindow
 		lines?.Include( nearby );
 		// RoadGen uses the terrain grid. Warm shared height cuts on the worker
 		// before the editor requests the native world terrain resource.
+		var previousTiles = !physicsOnly && catalog.Cache != null && previous?.Request is { } last
+			? last.Tiles( catalog ).ToHashSet() : null;
 		foreach ( var tile in request.Tiles( catalog ) )
 		{
 			cancellation.ThrowIfCancellationRequested();
+			if ( !physicsOnly && request.Rendering != WorldRendering.Tiered && catalog.Cache is { } sceneCache &&
+				previousTiles?.Contains( tile ) != true )
+			{
+				try { sceneCache.Terrain( tile ); }
+				catch ( Exception ex ) { sceneCache.Store.Fault( ex ); }
+			}
 			try
 			{
 				foreach ( var (x, y, roads) in catalog.RoadNeighbours( tile.X, tile.Y ) )

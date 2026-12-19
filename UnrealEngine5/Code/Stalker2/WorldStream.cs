@@ -96,6 +96,18 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	[Property] public bool Collision { get; set; } = true;
 	/// <summary>Combine compatible small, single-level mid and far building sections in Play.</summary>
 	[Property] public bool BatchArchitecture { get; set; } = true;
+	[Property] public WorldRendering Rendering { get; set; } = WorldRendering.CachedCells;
+	[Property, Range( 0, 150 )] public int PrefetchMetres { get; set; } = 40;
+	[Property, Range( 0.5f, 8f )] public float StreamingBudgetMs { get; set; } = 1.5f;
+	[Property, Range( 1, 64 )] public int ColliderBudgetPerFrame { get; set; } = 8;
+	WorldCacheBuild cacheBuild;
+	public int PreparedCells => cacheBuild?.Cells ?? 0;
+	public int SceneCells => cacheBuild?.Total ?? 0;
+	public bool PreparationComplete => cacheBuild?.Complete == true;
+	public string CacheWarning => cacheBuild?.Warning ?? catalog?.Cache?.Store.LastError;
+	public long CacheHits => catalog?.Cache?.Store.Hits ?? 0;
+	public long CacheWrites => catalog?.Cache?.Store.Builds ?? 0;
+
 	/// <summary>Call from the menu while the player is choosing a character. Safe to stop calling at any time.</summary>
 	public static bool PrepareWorld( string layer )
 	{
@@ -222,6 +234,9 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	bool TryGetCentre( out Vector3 cm )
 	{
 		if ( !TryResolveCentre( out cm ) ) return false;
+		// The editor preview and listen host use the same cache as a local player.
+		// A disabled source or a simulation-only server never requests a visual bake.
+		cacheBuild = Rendering == WorldRendering.Tiered ? null : catalog.Warm( DataLayer ?? "", cm );
 		UpdateGrassShadows( cm );
 		return true;
 	}
@@ -363,6 +378,8 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		Math.Clamp( InstanceBudget, 100, 16000 ), DataLayer ?? "", Math.Clamp( FoliageBudget, 0, 32000 ),
 		Math.Clamp( GeometryMetres, 50, 250 ) )
 	{
+		Rendering = Rendering,
+		PrefetchMetres = Rendering == WorldRendering.CachedCells ? Math.Clamp( PrefetchMetres, 0, 150 ) : 0,
 		DistantFoliageMetres = Math.Clamp( DistantFoliageMetres, 0, 250 ),
 		RenderGeometryMetres = Math.Clamp( RenderGeometryMetres, 0, 250 ),
 		MidGeometryMetres = Math.Clamp( MidGeometryMetres, 25, 300 ),
@@ -456,6 +473,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		if ( !geometryRoot.IsValid() ) geometryRoot = Folder( "Level Geometry" );
 		if ( !detailRoot.IsValid() ) detailRoot = Folder( "Props" );
 		if ( !clutterRoot.IsValid() && (server == null || server.Plan.Visual != null) ) clutterRoot = Folder( "Clutter" );
+		Prefetch( window );
 		failedProxies.IntersectWith( window.Proxies.Concat( window.Previews ).Select( b => b.Key.VisualSource.Value ) );
 		SyncGeometry( window );
 		return true;
@@ -466,6 +484,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		geometryDirty = false;
 		queue.Clear();
 		loaded.Clear();
+		prepared.Clear();
 		// Rebind in-flight work to the new placements only when the same
 		// model variant and role are still needed. Abandon departed batches.
 		WorldWindow.BatchKey? resume = pending.Mesh != null && (loading != null || placing != null) ? pending.Key : null;
@@ -491,7 +510,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			// A broken skyline model may be outside the new source window.
 			// Keep its last visible far model until that proxy leaves range.
 			if ( key.VisualSource is { } source && failedProxies.Contains( source ) &&
-				active[key].Tier == WorldLod.Far && active[key].Group.IsValid() && active[key].Group.Enabled ) continue;
+				active[key].Tier is WorldLod.Far or WorldLod.Native && active[key].Group.IsValid() && active[key].Group.Enabled ) continue;
 			RemoveGroup( key );
 			if ( !key.Cell.HasValue && !key.PhysicsOnly ) RemoveFoliage( key.Mesh );
 		}
@@ -516,13 +535,13 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			{
 				if ( resident.Tier == batch.Tier ) loaded.TryAdd( batch.Resource, resident.Model );
 				if ( resident.Tier == batch.Tier && resident.Collision == batch.NeedsCollision( Collision ) &&
-					resident.Items.SequenceEqual( batch.Items ) )
+					(resident.Items == batch.Items || resident.Items.SequenceEqual( batch.Items )) )
 				{
 					if ( resident.Placed < batch.Items.Length ) Schedule( batch );
 					else if ( handoff.Staging( key ) ) Commit( handoff.Ready( key ) );
 					continue;
 				}
-				if ( batch.Clutter )
+				if ( batch.Clutter && resident.Tier == batch.Tier )
 				{
 					var renderer = resident.Group.GetComponent<ClutterComponent>();
 					var grid = Scene.GetSystem<ClutterGridSystem>();
@@ -708,12 +727,17 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 
 	void PumpModels()
 	{
+		var start = System.Diagnostics.Stopwatch.GetTimestamp();
+		double budget = Math.Clamp( StreamingBudgetMs, 0.5f, 8f );
+		remainingColliders = Rendering == WorldRendering.Tiered ? 64 : Math.Clamp( ColliderBudgetPerFrame, 1, 64 );
+		PrepareNext();
 		// One in-flight model read. Even a cell full of identical modular pieces
 		// should not create thousands of renderers and colliders in a single tick.
 		int allowance = 64;
 		int requests = 0;
 		for ( int step = 0; step < 24 && allowance > 0; ++step )
 		{
+			if ( step > 0 && Rendering != WorldRendering.Tiered && System.Diagnostics.Stopwatch.GetElapsedTime( start ).TotalMilliseconds >= budget ) return;
 			if ( loading != null )
 			{
 				if ( !loading.IsCompleted ) return;
@@ -763,6 +787,9 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 				return;
 			}
 			if ( allowance == 0 || requests >= 6 ) return;
+			var resource = queue.Peek().Resource;
+			if ( Rendering != WorldRendering.Tiered && catalog?.Cache != null && !loaded.ContainsKey( resource ) &&
+				!prepared.Contains( resource ) ) return;
 			pending = queue.Dequeue();
 			if ( loaded.TryGetValue( pending.Resource, out var shared ) && shared is { IsValid: true, IsError: false } )
 			{
@@ -799,7 +826,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		group ??= Container( batch.PhysicsOnly ? $"Collision · {batch.Items[0].Name}" : batch.Items[0].Name, ParentFor( batch ) );
 		if ( batch.Clutter )
 		{
-			var resource = GameResource.Load<ClutterDefinition>( "mount://stalker2/" + FoliageLoader.PathFor( batch.Mesh ) );
+			var resource = GameResource.Load<ClutterDefinition>( "mount://stalker2/" + FoliageLoader.PathFor( batch.Mesh, batch.Tier == WorldLod.Native ) );
 			if ( resource == null ) { group.Destroy(); ++failedBatches; Report( batch.Mesh ); return true; }
 			var renderer = group.AddComponent<ClutterComponent>();
 			renderer.Mode = ClutterComponent.ClutterMode.Infinite;
@@ -824,6 +851,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			if ( (batch.PhysicsOnly || instanced && candidates == batch.Items.Length) && !collidable ) placed = batch.Items.Length;
 			while ( placed < batch.Items.Length && allowance > 0 )
 			{
+				if ( collidable && batch.Items[placed].Collision && remainingColliders == 0 ) break;
 				var item = batch.Items[placed++];
 				--allowance;
 				bool draw = !batch.PhysicsOnly && (!instanced || !WorldInstances.CanShare( item )) && !item.HideRenderer;
@@ -851,6 +879,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 				}
 				if ( collidable && item.Collision )
 				{
+					--remainingColliders;
 					var collider = go.AddComponent<ModelCollider>();
 					collider.Model = model;
 					collider.Static = true;
@@ -892,6 +921,9 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		lifetime?.Cancel();
 		lifetime?.Dispose();
 		lifetime = null;
+		prefetch?.Cancel();
+		prefetch?.Dispose();
+		prefetch = null;
 		server = null;
 		foreach ( var go in terrain.Values )
 			if ( go.IsValid() ) go.Destroy();
@@ -926,6 +958,9 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		ResetGrassShadows();
 		current = null;
 		residentWindow = null;
+		cacheBuild = null;
+		preparing = null;
+		prepared.Clear();
 		catalog = null;
 		loading = null;
 		placing = null;

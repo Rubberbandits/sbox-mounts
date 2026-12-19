@@ -79,7 +79,7 @@ internal sealed class WorldTierPlan
 				float cm = MathF.Sqrt( members.Min( Distance ) ) * 2.54f;
 				var tier = Choose( cm, close, mid, last );
 				history.Add( visual.Key, tier );
-				PriorityQueue( tier ).Enqueue( visual with { Tier = tier } );
+				PriorityQueue( tier ).Enqueue( visual with { Tier = request.Rendering == WorldRendering.Tiered ? tier : WorldLod.Native } );
 			}
 			// Structural batches are stable for the lifetime of their source
 			// sector. Keep compact ones intact to preserve native instancing.
@@ -118,7 +118,11 @@ internal sealed class WorldTierPlan
 		foreach ( var batch in window.LoadOrder() )
 		{
 			cancellation.ThrowIfCancellationRequested();
-			if ( batch.Clutter ) { near.Enqueue( batch ); continue; }
+			if ( batch.Clutter )
+			{
+				near.Enqueue( request.Rendering == WorldRendering.Tiered ? batch : batch with { Tier = WorldLod.Native } );
+				continue;
+			}
 			if ( WorldHlod.IsProxy( batch.Mesh ) )
 			{
 				skyline.Enqueue( batch with { Tier = WorldLod.Proxy, VisualOnly = true } );
