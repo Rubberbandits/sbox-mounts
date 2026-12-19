@@ -11,7 +11,6 @@ internal sealed class FoliageLoader( string mesh ) : ResourceLoader<Base.GameMou
 {
 	internal static string PathFor( string mesh ) => $"clutter/worldmap_wp/{mesh.TrimStart( '/' ).ToLowerInvariant()}.clutter";
 
-	// The scatterer and tile refreshes must agree with the engine, including at negative coordinates.
 	internal static ClutterDefinition.TileSizeOption TileSize( string mesh ) =>
 		FoliageSelection.Canopy( mesh ) || FoliageSelection.FieldProxy( mesh )
 			? ClutterDefinition.TileSizeOption.Size4096 : ClutterDefinition.TileSizeOption.Size2048;
@@ -23,18 +22,13 @@ internal sealed class FoliageLoader( string mesh ) : ResourceLoader<Base.GameMou
 		// Clutter culls beyond TileRadius * TileSize. Only the canopy and
 		// distant grass cards need to cover the wider streaming radius.
 		var size = TileSize( mesh );
-		bool casts = StaticMeshLoader.CastsShadows( model );
-		var definition = new ClutterDefinition
+		return new ClutterDefinition
 		{
 			TileSizeEnum = size,
 			TileRadius = size == ClutterDefinition.TileSizeOption.Size4096 ? 3 : 2,
-			Entries = [new ClutterEntry { Model = model, EnablePhysics = false, CastShadows = casts }],
+			Entries = [new ClutterEntry { Model = model, EnablePhysics = false, CastShadows = StaticMeshLoader.CastsShadows( model ) }],
 			Scatterer = new WorldScatterer { Mesh = mesh }
 		};
-		// Definitions are shared by all scenes. Only the per-world scatter decisions change.
-		if ( casts && GrassShadowLayer.AppliesTo( mesh ) )
-			definition.Entries.Add( new ClutterEntry { Model = model, EnablePhysics = false, CastShadows = false } );
-		return definition;
 	}
 }
 
@@ -46,18 +40,11 @@ public sealed class WorldScatterer : Scatterer
 	internal static bool Contains( BBox bounds, Vector3 p ) =>
 		p.x >= bounds.Mins.x && p.y >= bounds.Mins.y && p.x < bounds.Maxs.x && p.y < bounds.Maxs.y;
 
-	internal static void AddTile( List<ClutterInstance> output, BBox bounds, Transform[] transforms,
-		List<ClutterEntry> entries, GrassShadowLayer shadows )
+	internal static void AddTile( List<ClutterInstance> output, BBox bounds, Transform[] transforms, ClutterEntry entry )
 	{
-		int before = output.Count;
-		for ( int i = 0; i < transforms.Length; i++ )
-		{
-			var pose = transforms[i];
-			if ( !Contains( bounds, pose.Position ) ) continue;
-			var entry = entries[shadows?.Casts( i ) == false ? 1 : 0];
-			output.Add( new ClutterInstance { Transform = pose, Entry = entry } );
-		}
-		if ( output.Count != before ) shadows?.Generated( bounds );
+		foreach ( var pose in transforms )
+			if ( Contains( bounds, pose.Position ) )
+				output.Add( new ClutterInstance { Transform = pose, Entry = entry } );
 	}
 
 	protected override List<ClutterInstance> Generate( BBox bounds, ClutterDefinition clutter, Scene scene = null )
@@ -67,8 +54,7 @@ public sealed class WorldScatterer : Scatterer
 		foreach ( var world in scene.GetAllComponents<WorldStream>() )
 		{
 			if ( !world.Foliage.TryGetValue( Mesh, out var transforms ) ) continue;
-			var shadows = clutter.Entries.Count == 2 ? world.GrassLayer( Mesh ) : null;
-			AddTile( output, bounds, transforms, clutter.Entries, shadows );
+			AddTile( output, bounds, transforms, clutter.Entries[0] );
 		}
 		return output;
 	}

@@ -246,7 +246,6 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		// The editor preview and listen host use the same cache as a local player.
 		// A disabled source or a simulation-only server never requests a visual bake.
 		cacheBuild = Rendering == WorldRendering.Tiered ? null : catalog.Warm( DataLayer ?? "", cm );
-		UpdateGrassShadows( cm );
 		return true;
 	}
 
@@ -524,7 +523,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			if ( key.VisualSource is { } source && failedProxies.Contains( source ) &&
 				active[key].Tier is WorldLod.Far or WorldLod.Native && active[key].Group.IsValid() && active[key].Group.Enabled ) continue;
 			RemoveGroup( key );
-			if ( !key.Cell.HasValue && !key.PhysicsOnly ) RemoveFoliage( key.Mesh );
+			if ( !key.Cell.HasValue && !key.PhysicsOnly ) Foliage.Remove( key.Mesh );
 		}
 		var sectors = window.Geometry.Concat( window.Scenery ).Concat( window.Proxies ).Select( b => b.Cell.Value ).ToHashSet();
 		if ( window.ResidentPlan != null ) sectors.UnionWith( window.ResidentPlan.Sectors );
@@ -566,7 +565,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 						var renderer = resident.Group.GetComponent<ClutterComponent>();
 						var grid = Scene.GetSystem<ClutterGridSystem>();
 						grid.InvalidateTilesInBounds( renderer, Bounds( Foliage[batch.Mesh] ) );
-						SetFoliage( batch.Mesh, poses, renderer );
+						Foliage[batch.Mesh] = poses;
 						grid.InvalidateTilesInBounds( renderer, Bounds( poses ) );
 					}
 					active[key] = resident with { Items = batch.Items, Placed = batch.Items.Length };
@@ -848,7 +847,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 				if ( batch.Clutter )
 				{
 					RemoveNativeFoliage( key );
-					RemoveFoliage( batch.Mesh );
+					Foliage.Remove( batch.Mesh );
 				}
 				Retire( previous.Group );
 			}
@@ -871,7 +870,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			var renderer = group.AddComponent<ClutterComponent>();
 			renderer.Mode = ClutterComponent.ClutterMode.Infinite;
 			renderer.Clutter = resource;
-			SetFoliage( batch.Mesh, Array.ConvertAll( batch.Items, item => Local( item.World ) ), renderer );
+			Foliage[batch.Mesh] = Array.ConvertAll( batch.Items, item => Local( item.World ) );
 			placed = batch.Items.Length;
 		}
 		else
@@ -996,9 +995,9 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		pendingTerrain.Clear();
 		queue.Clear();
 		Foliage.Clear();
-		foreach ( var draws in nativeFoliage.Values ) draws.Clear();
+		foreach ( var draw in nativeFoliage.Values )
+			if ( draw.IsValid() ) draw.Delete();
 		nativeFoliage.Clear();
-		ResetGrassShadows();
 		current = null;
 		residentWindow = null;
 		cacheBuild = null;
