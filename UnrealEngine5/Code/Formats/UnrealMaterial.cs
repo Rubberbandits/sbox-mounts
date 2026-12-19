@@ -24,6 +24,7 @@ internal sealed class UnrealMaterial
 	public string Albedo, Normal, Packed, RoughnessMap, MetallicMap, Occlusion, Emissive, Opacity;
 	public MaskLayout Layout = MaskLayout.Rma;
 	public PaintedMetal PaintedMetal;
+	public UnrealWater Water;
 	public bool DiffuseRoughness;
 	public float RoughnessAdd;
 	public BlendMode Blend { get; set; }

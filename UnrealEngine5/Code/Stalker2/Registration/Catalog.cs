@@ -370,6 +370,13 @@ internal sealed class Catalog
 		}
 		Apply( source );
 		new MaterialParameters( values ).Apply( result, IsTexture );
+		if ( CompiledWater.Read( values, IsTexture ) is { } water )
+		{
+			result.Water = water;
+			result.Normal = water.Normal;
+			result.Albedo = water.Layer;
+			return result;
+		}
 		ArchitecturePaint.Apply( result, values, IsTexture );
 		CompiledArchitecture.Apply( this, result, values, IsTexture );
 		if ( values.Surface == null )
