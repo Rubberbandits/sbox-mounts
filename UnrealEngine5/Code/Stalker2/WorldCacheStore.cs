@@ -35,8 +35,7 @@ internal sealed class WorldCacheStore
 	}
 
 	string PathFor( string key ) => $"{root}/{key}";
-	// Preserve native VMDLs and compressed mip blocks verbatim. Their small
-	// binding or texture directory holds the checksum.
+	// Preserve native VMDL, VMAT and VTEX bytes verbatim. Checksums live beside them.
 	internal byte[] ReadPayload( string key )
 	{
 		try

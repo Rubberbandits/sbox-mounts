@@ -65,7 +65,7 @@ internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 
 		return source with { Width = w, Height = h, MipCount = count, Pixels = source.Pixels[..bytes] };
 	}
 
-	protected override object Load() => (limit < 16384 ? stream?.Invoke( Path, limit ) : null) ?? Create( Path, read( limit ) );
+	protected override object Load() => stream?.Invoke( Path, limit ) ?? Create( Path, read( limit ) );
 
 	internal static Texture Create( string name, CookedTexture texture ) =>
 		texture.ArraySlices > 0 ? Texture.CreateArray( texture.Width, texture.Height, texture.ArraySlices, texture.Format )

@@ -79,27 +79,34 @@ internal sealed partial class WorldSceneCache( Catalog catalog, WorldCacheStore 
 		return Keep( key, () => catalog.Material( chunk ), _ => 4096 );
 	}
 
-	// Unsupported formats and tiny textures keep the original eager upload path.
+	static string TextureKey( IoChunk chunk, int cap ) => $"texture/{chunk.Id.Package:x}/{cap}.vtex_c";
 	sealed record Image( WorldTextureSource Source, CookedTexture Pixels );
-	Image PrepareImage( IoChunk chunk, int cap )
+	Image PrepareImage( string key, Func<CookedTexture> read )
 	{
-		string key = $"texture/{chunk.Id.Package:x}/{cap}";
 		return Keep( key, () =>
 		{
 			if ( WorldTextureSource.Open( store, key ) is { } hit ) return new Image( hit, null );
-			var input = catalog.Texture( chunk, cap );
-			if ( WorldTextureSource.Save( store, key, input ) && WorldTextureSource.Open( store, key ) is { } source )
-				return new Image( source, null );
+			var input = read();
+			try
+			{
+				if ( WorldTextureSource.Save( store, key, input ) is { } source ) return new Image( source, null );
+			}
+			catch ( Exception ex ) { store.Fault( ex ); }
 			return new Image( null, input );
-		}, i => i.Pixels?.Pixels.LongLength ?? 66000 );
+		}, i => i.Pixels?.Pixels.LongLength ?? i.Source.Size );
 	}
 
 	internal Texture Texture( string name, IoChunk chunk, int cap )
 	{
-		var image = PrepareImage( chunk, cap );
+		CookedTexture Read() => catalog.Texture( chunk, cap );
+		return CreateImage( name, PrepareImage( TextureKey( chunk, cap ), Read ), Read );
+	}
+
+	Texture CreateImage( string name, Image image, Func<CookedTexture> read )
+	{
 		if ( image.Source != null )
 		{
-			try { return image.Source.Create( name, () => catalog.Texture( chunk, cap ) ); }
+			try { return image.Source.Create( name, read ); }
 			catch ( Exception ex ) { store.Fault( ex ); return null; }
 		}
 		return TextureLoader.Create( name, image.Pixels );
@@ -132,9 +139,10 @@ internal sealed partial class WorldSceneCache( Catalog catalog, WorldCacheStore 
 			var surface = PrepareSurface( p, entry.Chunk, profile, wire );
 			foreach ( var (texture, cap) in surface.Maps )
 			{
-				if ( !catalog.Assets.TryGetValue( texture, out var tex ) ||
-					seen?.Add( $"texture/{tex.Chunk.Id.Package:x}/{cap}" ) == false ) continue;
-				PrepareImage( tex.Chunk, cap );
+				if ( !catalog.Assets.TryGetValue( texture, out var tex ) ) continue;
+				var key = TextureKey( tex.Chunk, cap );
+				if ( seen != null && (!seen.Add( key ) || store.Exists( key ) && store.Exists( key + ".crc" )) ) continue;
+				PrepareImage( key, () => catalog.Texture( tex.Chunk, cap ) );
 			}
 		}
 	}

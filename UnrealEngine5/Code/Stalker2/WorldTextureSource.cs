@@ -1,4 +1,6 @@
 using Sandbox;
+using Sandbox.Mounting;
+using Sandbox.Utility;
 using System;
 using System.IO;
 using UnrealEngine5.Base;
@@ -6,133 +8,129 @@ using UnrealEngine5.Formats;
 
 namespace UnrealEngine5.Stalker2;
 
-/// <summary>One immutable, reopenable 2D image. UE buffers are smallest first, engine requests are largest first.</summary>
+// One native VTEX per texture and resolution. Keep the complete resource in
+// the bounded preparation cache, never on the lifetime of a streamed texture.
 internal sealed class WorldTextureSource
 {
 	const int TailBytes = 64 * 1024;
+	readonly byte[] bytes;
+	readonly int[] offsets;
+	readonly int width, height, mips;
+	readonly ImageFormat format;
+	readonly bool stream;
 	readonly WorldCacheStore store;
 	readonly string key;
-	readonly int width, height, count, size;
-	readonly ImageFormat format;
-	readonly int[] offsets;
-	readonly uint[] checks;
-	readonly byte[] tail;
+	readonly ulong crc;
 
-	static int LevelSize( ImageFormat format, int w, int h )
+	internal int Size => bytes.Length;
+
+	internal static WorldTextureSource Save( WorldCacheStore store, string key, CookedTexture texture )
 	{
-		int blocks = ((w + 3) / 4) * ((h + 3) / 4);
-		return format switch
-		{
-			ImageFormat.DXT1 or ImageFormat.ATI1N => blocks * 8,
-			ImageFormat.DXT3 or ImageFormat.DXT5 or ImageFormat.ATI2N or ImageFormat.BC6H or ImageFormat.BC7 => blocks * 16,
-			ImageFormat.RGBA8888 or ImageFormat.BGRA8888 => w * h * 4,
-			ImageFormat.I8 => w * h,
-			_ => 0
-		};
+		var bytes = SourceTexture.Compile( texture, WorldCacheStore.MaxBytes );
+		if ( bytes == null ) return null;
+		var crc = Crc64.FromBytes( bytes );
+		var source = new WorldTextureSource( store, key, bytes, crc );
+		return Persist( store, key, bytes, crc ) ? source : null;
 	}
 
-	static uint Check( ReadOnlySpan<byte> bytes )
-	{
-		uint value = 2166136261;
-		foreach ( byte b in bytes ) value = unchecked((value ^ b) * 16777619);
-		return value;
-	}
+	static bool Persist( WorldCacheStore store, string key, byte[] data, ulong crc ) =>
+		store.WritePayload( key, data ) && store.Save( key + ".crc", w => w.Write( crc ) );
 
-	internal static bool Save( WorldCacheStore store, string key, CookedTexture texture )
+	internal static WorldTextureSource Open( WorldCacheStore store, string key )
 	{
-		if ( texture.Cube || texture.ArraySlices != 0 || texture.MipCount is < 2 or > 15 ||
-			texture.Width is < 1 or > 2048 || texture.Height is < 1 or > 2048 || texture.Pixels.Length <= TailBytes ) return false;
-		var checks = new uint[texture.MipCount];
-		int end = texture.Pixels.Length;
-		for ( int i = 0; i < checks.Length; ++i )
+		if ( !store.TryRead( key + ".crc", r => r.ReadUInt64(), out var crc ) ||
+			store.ReadPayload( key ) is not { } bytes ) return null;
+		try
 		{
-			int length = LevelSize( texture.Format, Math.Max( 1, texture.Width >> i ), Math.Max( 1, texture.Height >> i ) );
-			if ( length <= 0 || length > end ) return false;
-			end -= length;
-			checks[i] = Check( texture.Pixels.AsSpan( end, length ) );
+			if ( Crc64.FromBytes( bytes ) != crc ) throw new InvalidDataException( "Damaged cached VTEX." );
+			return new WorldTextureSource( store, key, bytes, crc );
 		}
-		if ( end != 0 ) return false;
-		// KeyStore loads an entire value. Publish independent large levels first
-		// and commit the small tail with its directory only after they exist.
-		int tailSize = texture.Pixels.Length;
-		for ( int i = 0; i < checks.Length && tailSize > TailBytes; ++i )
-		{
-			int length = LevelSize( texture.Format, Math.Max( 1, texture.Width >> i ), Math.Max( 1, texture.Height >> i ) );
-			tailSize -= length;
-			if ( !store.WritePayload( $"{key}/mip/{i}", texture.Pixels.AsSpan( tailSize, length ).ToArray() ) ) return false;
-		}
-		return store.Save( key, w =>
-		{
-			w.Write( texture.Width ); w.Write( texture.Height ); w.Write( texture.MipCount ); w.Write( (int)texture.Format );
-			foreach ( uint check in checks ) w.Write( check );
-			w.Write( texture.Pixels, 0, tailSize );
-		} );
+		catch ( Exception ex ) { store.Fault( ex ); return null; }
 	}
 
-	internal static WorldTextureSource Open( WorldCacheStore store, string key ) =>
-		store.TryRead( key, r => new WorldTextureSource( store, key, r ), out var result ) ? result : null;
-
-	WorldTextureSource( WorldCacheStore store, string key, BinaryReader r )
+	WorldTextureSource( WorldCacheStore store, string key, byte[] bytes, ulong crc )
 	{
 		this.store = store;
 		this.key = key;
-		width = r.Count( 2048 ); height = r.Count( 2048 ); count = r.Count( 15 ); format = (ImageFormat)r.ReadInt32();
-		if ( width == 0 || height == 0 || count < 2 ) throw new InvalidDataException( "Invalid mip dimensions." );
-		offsets = new int[count + 1];
-		checks = new uint[count];
-		for ( int i = 0; i < count; ++i ) checks[i] = r.ReadUInt32();
-		for ( int i = count - 1; i >= 0; --i )
-		{
-			int length = LevelSize( format, Math.Max( 1, width >> i ), Math.Max( 1, height >> i ) );
-			if ( length <= 0 ) throw new InvalidDataException( "Unsupported mip layout." );
-			offsets[i] = offsets[i + 1] + length;
-		}
-		size = offsets[0];
-		int first = 0;
-		while ( offsets[first] > TailBytes ) first++;
-		tail = r.ReadBytes( offsets[first] );
-		for ( int i = count - 1; i >= 0 && offsets[i] <= tail.Length; --i )
-			Validate( i, tail.AsSpan( offsets[i + 1], offsets[i] - offsets[i + 1] ) );
+		this.bytes = bytes;
+		this.crc = crc;
+		var file = CompiledTexture.Read( bytes );
+		width = file.Width;
+		height = file.Height;
+		format = file.Format ?? throw new InvalidDataException( "Unknown VTEX pixel format." );
+		var header = bytes.AsSpan( SourceResource.DataStart, SourceTexture.HeaderBytes );
+		int flags = header[2];
+		mips = header[27];
+		int faces = flags == SourceTexture.Cube ? 6 : header[24] | header[25] << 8;
+		offsets = SourceTexture.Offsets( format, width, height, mips, faces );
+		if ( offsets == null || offsets[0] != bytes.Length ) throw new InvalidDataException( "Invalid VTEX mip layout." );
+		stream = flags == 0 && mips > 1 && bytes.Length > TailBytes + SourceTexture.PixelStart;
 	}
 
-	void Validate( int level, ReadOnlySpan<byte> bytes )
-	{
-		if ( Check( bytes ) != checks[level] ) throw new InvalidDataException( "Damaged cached mip." );
-	}
+	internal void Copy( int level, Span<byte> target ) => Copy( bytes, offsets, level, target );
 
-	internal void Copy( int level, Span<byte> target )
+	static void Copy( byte[] data, int[] ends, int level, Span<byte> target )
 	{
-		if ( (uint)level >= count || target.Length != offsets[level] - offsets[level + 1] )
+		if ( (uint)level >= ends.Length - 1 || target.Length != ends[level] - ends[level + 1] )
 			throw new InvalidDataException( "Unexpected mip request." );
-		if ( offsets[level] <= tail.Length ) tail.AsSpan( offsets[level + 1], target.Length ).CopyTo( target );
-		else
-		{
-			var data = store.ReadPayload( $"{key}/mip/{level}" );
-			if ( data == null || data.Length != target.Length ) throw new IOException( "Evicted world mip." );
-			Validate( level, data );
-			data.AsSpan().CopyTo( target );
-		}
+		data.AsSpan( ends[level + 1], target.Length ).CopyTo( target );
 	}
 
 	public Texture Create( string name, Func<CookedTexture> recover )
 	{
-		void Fill( TextureMipRequest request )
+		if ( !stream ) return CompiledTexture.Load( name, bytes );
+		// CompiledTexture.Load(byte[]) uploads all levels. Let Borealis request
+		// higher mips from the same VTEX on demand for large 2D resources.
+		var source = new MipSource( this, recover );
+		return Texture.Create( width, height, format ).WithName( name ).WithMipSource( mips, source.Fill ).Finish();
+	}
+
+	sealed class MipSource
+	{
+		readonly WeakReference<byte[]> file;
+		readonly byte[] tail;
+		readonly int[] offsets;
+		readonly WorldCacheStore store;
+		readonly string key;
+		readonly ulong crc;
+		readonly Func<CookedTexture> recover;
+
+		internal MipSource( WorldTextureSource source, Func<CookedTexture> recover )
 		{
-			try
+			this.recover = recover;
+			store = source.store;
+			key = source.key;
+			crc = source.crc;
+			offsets = source.offsets;
+			file = new( source.bytes );
+			int first = 0;
+			while ( offsets[first] > TailBytes + SourceTexture.PixelStart ) ++first;
+			tail = source.bytes.AsSpan( 0, offsets[first] ).ToArray();
+		}
+
+		byte[] Read()
+		{
+			if ( file.TryGetTarget( out var data ) ) return data;
+			data = store.ReadPayload( key );
+			if ( data == null || Crc64.FromBytes( data ) != crc )
 			{
-				foreach ( var mip in request.Mips ) Copy( mip.Level, mip.Data );
+				data = SourceTexture.Compile( recover() );
+				if ( data == null || Crc64.FromBytes( data ) != crc ) throw new IOException( "Unable to restore the original VTEX." );
+				// A full or read-only cache must not prevent delivery of a valid mip.
+				Persist( store, key, data, crc );
 			}
-			catch ( Exception ex ) when ( ex is IOException or InvalidDataException )
+			file.SetTarget( data );
+			return data;
+		}
+
+		internal void Fill( TextureMipRequest request )
+		{
+			byte[] data = null;
+			foreach ( var mip in request.Mips )
 			{
-				store.Fault( ex );
-				var t = recover();
-				if ( t.Width != width || t.Height != height || t.Format != format || t.Pixels.Length != size )
-					throw new IOException( "Texture changed during a mip request.", ex );
-				foreach ( var mip in request.Mips )
-					t.Pixels.AsSpan( offsets[mip.Level + 1], mip.Data.Length ).CopyTo( mip.Data );
-				Save( store, key, t );
+				if ( (uint)mip.Level >= offsets.Length - 1 ) throw new InvalidDataException( "Invalid VTEX mip." );
+				Copy( offsets[mip.Level] <= tail.Length ? tail : data ??= Read(), offsets, mip.Level, mip.Data );
 			}
 		}
-		return Texture.Create( width, height, format ).WithName( name ).WithMipSource( count, Fill ).Finish();
 	}
 }
