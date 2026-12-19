@@ -454,6 +454,7 @@ internal sealed class WorldWindow
 			}
 		}
 		catalog.Water.Select( request, window, cancellation );
+		if ( !physicsOnly ) catalog.Water.PrepareMaterials( window, cancellation );
 		// Only supports and spans join this selection. Keep the ordinary detail caps.
 		lines?.Include( nearby );
 		// RoadGen uses the terrain grid. Warm shared height cuts on the worker

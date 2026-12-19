@@ -29,6 +29,7 @@ internal sealed class WorldWaterIndex
 	readonly Catalog catalog;
 	readonly List<(int X, int Y, string Layer, Lazy<Tile> Tile)> tiles = [];
 	readonly Dictionary<string, BBox> shapes = new( StringComparer.OrdinalIgnoreCase );
+	readonly Dictionary<string, UnrealWater> materials = new( StringComparer.OrdinalIgnoreCase );
 	readonly Lazy<Tile> persistent;
 
 	internal WorldWaterIndex( Catalog source )
@@ -42,6 +43,41 @@ internal sealed class WorldWaterIndex
 		int split = name.IndexOf( "_DL", StringComparison.Ordinal );
 		if ( !RoadTile.Coordinates( split < 0 ? name : name[..split], out int x, out int y ) ) return;
 		tiles.Add( (x, y, split < 0 ? "" : name[split..], new( () => Read( chunk, false ) )) );
+	}
+
+	internal UnrealWater Material( string path )
+	{
+		lock ( materials )
+		{
+			if ( materials.TryGetValue( path, out var water ) ) return water;
+			var chunk = catalog.Assets[path].Chunk;
+			var data = catalog.Cache?.Material( chunk ) ?? catalog.Material( chunk );
+			return materials[path] = data.Water;
+		}
+	}
+
+	internal void PrepareMaterials( WorldWindow window, CancellationToken token )
+	{
+		if ( window.Water.Count == 0 ) return;
+		var seen = new HashSet<(string, bool)>();
+		foreach ( var water in window.Water )
+		{
+			if ( !seen.Add( (water.Material, water.Native) ) ) continue;
+			token.ThrowIfCancellationRequested();
+			try
+			{
+				if ( Material( water.Material ) is not { } data )
+				{
+					window.FirstError ??= $"Unsupported water material {water.Material}";
+					continue;
+				}
+				catalog.Cache?.PrepareWater( water, data );
+			}
+			catch ( Exception e ) when ( e is not OperationCanceledException )
+			{
+				window.FirstError ??= $"{water.Material}: {e.Message}";
+			}
+		}
 	}
 
 	Tile Read( IoChunk chunk, bool border )
