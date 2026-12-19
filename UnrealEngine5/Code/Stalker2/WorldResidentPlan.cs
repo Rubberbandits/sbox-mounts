@@ -40,7 +40,7 @@ internal sealed class WorldResidentPlan( WorldRequest initial )
 		var members = new Dictionary<WorldWindow.BatchKey, List<MeshPlacement>>();
 		void Include( MeshPlacement p )
 		{
-			if ( p.HideRenderer || p.Clutter ) return;
+			if ( p.HideRenderer || p.Clutter || WorldWater.IsPlane( p.Mesh ) ) return;
 			var cell = GeometryCell.At( p.World.Position );
 			if ( radius > 0 && cell.DistanceSquared( request.CentreCm ) > radius * radius ) return;
 			UnrealSpace.ResolveScale( p.World, out bool mirror );

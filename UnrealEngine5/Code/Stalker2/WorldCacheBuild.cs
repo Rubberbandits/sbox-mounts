@@ -126,6 +126,7 @@ internal sealed class WorldCacheBuild( Catalog catalog, string layer, Vector3 st
 			foreach ( var item in items )
 			{
 				string path = item.Mesh, slots = item.Materials;
+				if ( WorldWater.IsPlane( path ) ) continue;
 				UnrealSpace.ResolveScale( item.World, out bool mirror );
 				if ( !item.HideRenderer && NewMesh( path, slots, mirror ) )
 					yield return () => cache.Prepare( path, slots, WorldLod.Native, dependencies, mirror );

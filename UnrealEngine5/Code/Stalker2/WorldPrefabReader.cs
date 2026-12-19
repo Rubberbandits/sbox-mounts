@@ -16,14 +16,23 @@ internal sealed partial class WorldComponents
 {
 	Dictionary<int, WorldPrefabRoot> prefabActors;
 
-	// A physics-only server may still need gameplay prefabs when mesh collision
-	// is disabled. This path does not read any mesh, renderer or sound exports.
-	internal static List<WorldPrefabRoot> ReadPrefabs( WorldCell cell, Func<string, bool> isPrefab )
+	// Gameplay prefabs and water still apply when solid mesh collision is disabled.
+	internal static List<WorldPrefabRoot> ReadGameplay( WorldCell cell, Catalog catalog, out WorldWaterIndex.Tile water )
 	{
 		var level = new ZenPackage( cell.Chunk.Read(), 5 );
-		var reader = new WorldComponents( level, null, cell: cell );
+		var reader = new WorldComponents( level, catalog.IsMesh, catalog.MaterialId, catalog.World.Templates, cell );
+		bool border = false;
 		for ( int i = 0; i < level.Exports.Length; i++ )
-			if ( level.Exports[i].Class == PrefabComponent ) reader.AddPrefab( i, isPrefab );
+		{
+			if ( level.Exports[i].Class == PrefabComponent ) reader.AddPrefab( i, catalog.World.Templates.IsPrefab );
+			if ( level.Exports[i].Class == BeyondMapActor ) border = true;
+		}
+		water = null;
+		if ( border )
+		{
+			water = new();
+			reader.ReadWater( catalog.Water, water, border: true );
+		}
 		return reader.result.Prefabs;
 	}
 

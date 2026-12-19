@@ -547,7 +547,7 @@ internal sealed partial class WorldComponents( ZenPackage package, Func<string, 
 		bool collision = component.Collision && !clutter;
 		// Foliage and nonblocking instanced decorations can have very large
 		// instance arrays. No individual poses are needed for these.
-		if ( physicsOnly && !collision ) return true;
+		if ( physicsOnly && !collision && !WorldWater.IsPlane( mesh ) ) return true;
 		string overrides = !clutter && component.Materials != null ? Catalog.MaterialKey( component.Materials ) : null;
 		string name = mesh[(mesh.LastIndexOf( '/' ) + 1)..];
 		if ( shift == 0 )

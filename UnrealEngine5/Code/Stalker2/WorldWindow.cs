@@ -198,7 +198,7 @@ internal sealed class WorldWindow
 	internal HashSet<WorldWater> Water { get; } = [];
 	internal readonly HashSet<string> PrefabOwners = new( StringComparer.Ordinal );
 
-	// Dedicated gameplay replacements must still arrive when static mesh collision is disabled.
+	// Gameplay replacements and fluid volumes must still arrive when static mesh collision is disabled.
 	// Leave Request unset so this metadata-only result cannot supply a later physics window.
 	internal static WorldWindow ReadPrefabRoots( Catalog catalog, WorldRequest request, CancellationToken token )
 	{
@@ -207,8 +207,10 @@ internal sealed class WorldWindow
 		{
 			if ( cell.Grid != WorldGrid.MainGrid || !request.Includes( cell ) ) continue;
 			token.ThrowIfCancellationRequested();
-			window.AddPrefabs( WorldComponents.ReadPrefabs( cell, catalog.World.Templates.IsPrefab ), request );
+			window.AddPrefabs( WorldComponents.ReadGameplay( cell, catalog, out var water ), request );
+			water?.Include( request, window );
 		}
+		catalog.Water.Select( request, window, token );
 		return window;
 	}
 
@@ -402,6 +404,14 @@ internal sealed class WorldWindow
 						if ( Local( cable.World ) ) nearby.Add( cable );
 				foreach ( var p in data.Scene.Meshes )
 				{
+					// BeyondMapStaticMeshActor also supplies water in MainGrid.
+					// It must never become an ordinary solid mesh or collider.
+					if ( WorldWater.IsPlane( p.Mesh ) )
+					{
+						if ( catalog.Water.TrySurface( p, out var water ) && water.Overlaps( request ) )
+							window.Water.Add( water );
+						continue;
+					}
 					if ( physicsOnly && (!p.Collision || p.Clutter) ) continue;
 					if ( p.PrefabId != null ) window.PrefabOwners.Add( p.PrefabId );
 					var role = (cell.Grid, p.Mesh);
@@ -443,6 +453,7 @@ internal sealed class WorldWindow
 				window.FirstError ??= $"{cell.Grid} {cell.X},{cell.Y}: {e.Message}";
 			}
 		}
+		catalog.Water.Select( request, window, cancellation );
 		// Only supports and spans join this selection. Keep the ordinary detail caps.
 		lines?.Include( nearby );
 		// RoadGen uses the terrain grid. Warm shared height cuts on the worker
