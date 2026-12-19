@@ -217,6 +217,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			PendingDecals = pendingDecals.Count,
 			PendingAudio = pendingAudio.Count,
 			PendingPrefabs = PendingPrefabs( -1 ),
+			PendingWater = pendingWater.Count,
 			PendingHandoffs = handoff.Pending,
 			TotalBatches = totalBatches,
 			PendingBatches = queue.Count + (hasBatch ? 1 : 0),
@@ -387,6 +388,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		// A cold terrain load also creates native textures and a collider. Do
 		// not upload the whole skyline in the same frame as the player's tile.
 		if ( !applied && pendingTerrain.TryDequeue( out var tile ) ) PlaceTerrain( tile );
+		PumpWater();
 		PumpPrefabs();
 		PumpModels();
 		PumpAudio();
@@ -490,6 +492,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		int generation = prefabGeneration;
 		SyncPrefabs( window );
 		if ( generation != prefabGeneration ) return false;
+		SyncWater( window );
 		if ( !geometryRoot.IsValid() ) geometryRoot = Folder( "Level Geometry" );
 		if ( !detailRoot.IsValid() ) detailRoot = Folder( "Props" );
 		if ( !clutterRoot.IsValid() && (server == null || server.Plan.Visual != null) ) clutterRoot = Folder( "Clutter" );
@@ -968,6 +971,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		renderGroups?.Clear();
 		renderGroups = null;
 		ResetPrefabs();
+		ResetWater();
 		lifetime?.Cancel();
 		lifetime?.Dispose();
 		lifetime = null;

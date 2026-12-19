@@ -34,6 +34,8 @@ public readonly record struct WorldStreamingStatus
 	public int PendingAudio { get; internal init; }
 	/// <summary>Prefab creations waiting for the scene thread in this region.</summary>
 	public int PendingPrefabs { get; internal init; }
+	/// <summary>Water surfaces awaiting creation in this region.</summary>
+	public int PendingWater { get; internal init; }
 	/// <summary>Incoming batches still needed for visual swaps, already included in model work.</summary>
 	public int PendingHandoffs { get; internal init; }
 	public int TotalBatches { get; internal init; }
@@ -48,7 +50,7 @@ public readonly record struct WorldStreamingStatus
 	public string Warning { get; internal init; }
 
 	public bool HasPendingWork => Updating || Reading || PendingTerrain != 0 || Queued != 0 || PendingBatches != 0 ||
-		Loading || Placing || PendingHandoffs != 0 || PendingDecals != 0 || PendingAudio != 0 || PendingPrefabs != 0;
+		Loading || Placing || PendingHandoffs != 0 || PendingDecals != 0 || PendingAudio != 0 || PendingPrefabs != 0 || PendingWater != 0;
 	/// <summary>Mount work is finished for the point. This does not check physics or GPU uploads.</summary>
 	public bool Settled => IsRunning && HasWindow && CoversPosition && !WaitingForSource && !WaitingForCamera &&
 		Failure == null && !HasPendingWork;

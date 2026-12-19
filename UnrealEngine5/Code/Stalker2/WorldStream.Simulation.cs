@@ -186,6 +186,7 @@ public sealed partial class WorldStream
 		}
 		if ( server.Plan == null ) return;
 		if ( pendingTerrain.TryDequeue( out var tile ) ) PlaceServerTile( server.Plan.Tiles[(tile.X, tile.Y)] );
+		PumpWater();
 		PumpPrefabs();
 		PumpModels();
 		if ( server?.Plan?.Visual != null )
@@ -315,6 +316,7 @@ public sealed partial class WorldStream
 			PendingDecals = visual ? pendingDecals.Count : 0,
 			PendingAudio = visual ? pendingAudio.Count : 0,
 			PendingPrefabs = applies ? PendingPrefabs( index ) : 0,
+			PendingWater = applies ? pendingWater.Count( plan.Windows[index].Water.Contains ) : 0,
 			PendingHandoffs = visual ? handoff.Pending : 0,
 			Failure = error,
 			Warning = progress?.Warning ?? (visual ? warning : null)
