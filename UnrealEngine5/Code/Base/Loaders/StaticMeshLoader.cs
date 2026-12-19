@@ -319,6 +319,7 @@ internal sealed class CollisionMeshLoader( Func<StaticMeshLod.Geometry> read, bo
 		var indices = StaticMeshLoader.CollisionIndices( geometry.Indices, geometry.Sections );
 		if ( mirrored )
 		{
+			geometry = geometry with { Positions = geometry.Positions.AsSpan().ToArray() };
 			for ( int i = 0; i < geometry.Positions.Length; ++i ) geometry.Positions[i].x *= -1;
 			StaticMeshLod.FlipWinding( indices );
 		}

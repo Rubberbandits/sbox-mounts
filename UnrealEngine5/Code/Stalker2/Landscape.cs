@@ -131,15 +131,15 @@ internal static partial class Exports
 		{
 			var export = package.Exports[i];
 			if ( export.Outer != (ulong)owner || export.Class != LandscapeComponentClass ) continue;
-			using var reader = package.OpenExport( i );
-			ReadLandscapeComponent( reader, package, proxy, components, Map );
+			ReadLandscapeComponent( i, package, proxy, components, Map );
 		}
 		return LandscapeTile.Convert( components, 2, 2, 127, position, scale, LandscapeProxy.Resolution, edgesOnly );
 	}
 
-	static void ReadLandscapeComponent( BinaryReader r, ZenPackage package, LandscapeProxy proxy,
+	static void ReadLandscapeComponent( int exportIndex, ZenPackage package, LandscapeProxy proxy,
 		LandscapeComponent[] components, Func<int, byte[]> map )
 	{
+		using var r = package.OpenExport( exportIndex );
 		int x = 0, y = 0, quads = 0, subsection = 0, side = 0, height = 0;
 		LandscapeProxy.Allocation[] allocations = null;
 		int[] weights = [];

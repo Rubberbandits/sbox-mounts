@@ -10,6 +10,11 @@ namespace UnrealEngine5.Stalker2;
 /// <summary>Join the cooked asset classes to installed IoStore chunks. Payloads stay on disk until requested.</summary>
 internal sealed class Catalog
 {
+	internal volatile WorldSceneCache Cache = null;
+	internal readonly Lazy<ulong> CacheStamp;
+	internal readonly WorldMeshCache Meshes;
+	internal WorldContent ReadCell( WorldCell cell ) => Cache?.Cell( cell ) ?? World.Read( cell, IsMesh, MaterialId );
+
 	public readonly record struct Entry( string Class, IoChunk Chunk );
 	public readonly Dictionary<string, Entry> Assets = new( StringComparer.OrdinalIgnoreCase );
 	public readonly Dictionary<(int X, int Y), LandscapeProxy> Landscapes = new();
@@ -74,6 +79,22 @@ internal sealed class Catalog
 
 	public Catalog( IEnumerable<string> files, Func<string, Stream> open )
 	{
+		var containers = files.Where( IsContainer ).OrderBy( Patch ).ThenBy( x => x, StringComparer.OrdinalIgnoreCase ).ToArray();
+		CacheStamp = new( () =>
+		{
+			// The TOCs contain chunk hashes including external bulk. Patch order matters.
+			var stamp = new System.Text.StringBuilder();
+			using ( var pak = open( "pakchunk0-Windows.pak" ) )
+			using ( var registry = PakEntry.Open( pak, "Stalker2/AssetRegistry.bin" ) )
+				stamp.Append( Sandbox.Utility.Crc64.FromStream( registry ) );
+			foreach ( var name in containers )
+			{
+				using var toc = open( name );
+				stamp.Append( name ).Append( Sandbox.Utility.Crc64.FromStream( toc ) );
+			}
+			return Sandbox.Utility.Crc64.FromString( stamp.ToString() );
+		} );
+		Meshes = new( Mesh, 2048, 128L << 20 );
 		Projections = new( this );
 		VariationColors = new( () => VariationPalette.Load( this ) );
 		WindowColors = new( () => ArchitecturePaint.Palette( this ) );
@@ -101,7 +122,7 @@ internal sealed class Catalog
 					classes[path] = type;
 		}
 
-		foreach ( var name in files.Where( IsContainer ).OrderBy( Patch ).ThenBy( x => x, StringComparer.OrdinalIgnoreCase ) )
+		foreach ( var name in containers )
 		{
 			var store = new IoStore( name, open );
 			foreach ( var chunk in store.Chunks )
@@ -131,7 +152,7 @@ internal sealed class Catalog
 			{
 				string name = Path.GetFileName( path );
 				if ( RoadTile.Coordinates( name, out int x, out int y ) )
-					roads.Add( (x, y), new( () => RoadTile.Read( this, chunk, x, y ) ) );
+					roads.Add( (x, y), new( () => Cache?.Road( chunk, x, y ) ?? RoadTile.Read( this, chunk, x, y ) ) );
 				foreach ( var proxy in LandscapeProxy.Index( chunk ) )
 					Landscapes.Add( (proxy.X, proxy.Y), proxy );
 			}

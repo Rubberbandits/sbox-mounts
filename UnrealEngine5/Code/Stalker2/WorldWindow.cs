@@ -319,7 +319,7 @@ internal sealed class WorldWindow
 				else if ( physicsOnly )
 					data = new WorldComponents( new ZenPackage( cell.Chunk.Read(), 5 ), catalog.IsMesh, catalog.MaterialId,
 						catalog.World.Templates, cell ).Read( physicsOnly: true );
-				else data = catalog.World.Read( cell, catalog.IsMesh, catalog.MaterialId );
+				else data = catalog.ReadCell( cell );
 				if ( !physicsOnly && data.Foliage is { Clusters.Count: > 0 } batch )
 				{
 					payload ??= catalog.ReadBulk( cell.Chunk.Id.Package, batch.Payload );

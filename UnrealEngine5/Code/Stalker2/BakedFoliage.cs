@@ -71,7 +71,7 @@ internal sealed record FoliageCluster( string Mesh, string Name, int Group, Foli
 internal sealed record FoliageBatch( string[] Meshes, Vector3 MinCm, Vector3 MaxCm, int Blocks, long Bytes )
 {
 	public List<FoliageCluster> Clusters { get; } = [];
-	public BulkData Payload { get; private set; }
+	public BulkData Payload { get; internal set; }
 
 	// Both grids share the transform format. The distant actor stores a flag
 	// between the bounds and the layer table and uses a coarser subcell grid.

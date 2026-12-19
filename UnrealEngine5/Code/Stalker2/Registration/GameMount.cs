@@ -17,7 +17,7 @@ public sealed class GameMount : Base.GameMount
 		var catalog = new Catalog( GameFiles.FindFile( PakDirectory, "*.utoc", false ),
 			name => GameFiles.OpenRead( $"{PakDirectory}/{name}" ) );
 		WorldCatalog = catalog;
-		var meshes = new WorldMeshCache( catalog.Mesh );
+		var meshes = catalog.Meshes;
 		RegisterTerrain( assets, catalog );
 		catalog.World.Architecture.Register( assets, catalog );
 		WorldCables.Register( assets, catalog );
@@ -43,7 +43,7 @@ public sealed class GameMount : Base.GameMount
 					assets.Sprite( $"sprites{path.ToLowerInvariant()}.sprite", new SpriteLoader( catalog, () => Effects.Paper( catalog, entry.Chunk ) ) ); break;
 				case "StaticMesh":
 					assets.StaticMesh( path, ( world, slots ) => meshes.Read( entry.Chunk, world, slots ),
-						() => catalog.CollisionMesh( entry.Chunk ) );
+						() => catalog.Cache?.Collision( entry.Chunk ) ?? catalog.CollisionMesh( entry.Chunk ) );
 					if ( WorldComponents.IsClutter( path ) )
 						assets.Clutter( FoliageLoader.PathFor( path ), new FoliageLoader( path ) );
 					break;
@@ -61,7 +61,7 @@ public sealed class GameMount : Base.GameMount
 						assets.AudioResource( WorldSoundLoader.PathFor( path, false ), new WorldSoundLoader( path, false ) );
 					break;
 				case "Material" or "MaterialInstanceConstant":
-					assets.Material( path, () => catalog.Material( entry.Chunk ), catalog.DecalTexture,
+					assets.Material( path, () => catalog.Cache?.Material( entry.Chunk ) ?? catalog.Material( entry.Chunk ), catalog.DecalTexture,
 						material => catalog.Projections.Resolve( path, material ) );
 					break;
 			}
@@ -80,7 +80,7 @@ public sealed class GameMount : Base.GameMount
 			if ( layer != "water" ) assets.Texture( GroundPalette.PathFor( layer ), _ => ground( layer ) );
 		}
 		foreach ( var proxy in catalog.Landscapes.Values )
-			assets.Terrain( proxy.Path, () => catalog.Terrain( proxy ), materials, () => catalog.Terrain( proxy, world: true ) );
+			assets.Terrain( proxy.Path, () => catalog.Terrain( proxy ), materials, () => catalog.Cache?.Terrain( proxy ) ?? catalog.Terrain( proxy, world: true ) );
 
 		// Keep a scene bounded to a 4x4 region. The original UE world coordinates are preserved.
 		foreach ( var group in catalog.Landscapes.Values.GroupBy( p => (X: p.X / 4, Y: p.Y / 4) ) )
