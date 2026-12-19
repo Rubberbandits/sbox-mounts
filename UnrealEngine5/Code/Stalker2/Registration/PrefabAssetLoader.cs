@@ -31,13 +31,13 @@ internal sealed class PrefabAssetLoader( Catalog catalog, IoChunk chunk ) : Moun
 	protected override void Populate( GameObject root )
 	{
 		var layout = PrefabLayout.Read( catalog, chunk );
-		if ( Populate( root, layout, !layout.IsTruncated ) ) return;
+		if ( PopulateGroup( root, layout ) ) return;
 		// Preserve empty audio/Blueprint identity markers only when the
 		// enclosing prefab has actual content for the native builder.
 		foreach ( var child in root.Children.ToArray() ) child.Destroy();
 	}
 
-	bool Populate( GameObject root, PrefabLayout group, bool keepMarkers )
+	bool PopulateGroup( GameObject root, PrefabLayout group )
 	{
 		bool hasContent = false;
 		var identity = root.AddComponent<WorldPrefabIdentity>();
@@ -45,7 +45,6 @@ internal sealed class PrefabAssetLoader( Catalog catalog, IoChunk chunk ) : Moun
 		identity.ActorName = group.ActorName;
 		identity.ActorLabel = group.ActorLabel;
 		identity.DefinitionId = group.DefinitionId;
-		identity.IsTruncated = group.IsTruncated;
 		identity.FamilyId = group.FamilyId;
 		identity.MemberId = group.MemberId;
 
@@ -78,10 +77,8 @@ internal sealed class PrefabAssetLoader( Catalog catalog, IoChunk chunk ) : Moun
 		foreach ( var nested in group.Children )
 		{
 			var child = new GameObject( root, false, System.IO.Path.GetFileName( nested.SourcePackage ) ) { LocalTransform = frame.ToLocal( nested.Frame ) };
-			bool populated = Populate( child, nested, keepMarkers );
-			hasContent |= populated;
-			if ( !populated && !keepMarkers ) child.Destroy();
-			else child.Enabled = true;
+			hasContent |= PopulateGroup( child, nested );
+			child.Enabled = true;
 		}
 		return hasContent;
 	}

@@ -11,7 +11,6 @@ namespace UnrealEngine5.Stalker2;
 internal sealed class PrefabLayout
 {
 	internal string SourcePackage, ActorName, ActorLabel, DefinitionId, FamilyId, MemberId;
-	internal bool IsTruncated;
 	internal Transform Pose = Transform.Zero;
 	internal readonly List<PrefabLayout> Children = [];
 	internal readonly List<MeshPlacement> Meshes = [];
@@ -137,9 +136,8 @@ internal sealed class PrefabLayout
 	sealed class Reader( Func<string, string> mesh, Func<string, ulong> material, Func<string, Definition?> resolve )
 	{
 		const int MaxDepth = 16;
-		const int MaxComponents = 4096;
 		readonly HashSet<string> active = new( StringComparer.OrdinalIgnoreCase );
-		int components, groups, reads;
+		int componentIndex, groups, reads;
 
 		internal void Expand( PrefabLayout root, string text, int depth )
 		{
@@ -163,11 +161,9 @@ internal sealed class PrefabLayout
 				if ( group.Children.Count != 0 )
 				{
 					FillMissing( group, depth + 1 );
-					parent.IsTruncated |= group.IsTruncated;
 					continue;
 				}
-				if ( group.Meshes.Count != 0 || group.Decals.Count != 0 || group.IsTruncated ||
-					parent.IsTruncated || active.Contains( group.SourcePackage ) ) continue;
+				if ( group.Meshes.Count != 0 || group.Decals.Count != 0 || active.Contains( group.SourcePackage ) ) continue;
 				try
 				{
 					reads++;
@@ -175,8 +171,6 @@ internal sealed class PrefabLayout
 					var child = new PrefabLayout { SourcePackage = data.Package, Pose = group.Pose };
 					Expand( child, data.Text, depth + 1 );
 					group.DefinitionId = data.Id;
-					group.IsTruncated = child.IsTruncated;
-					parent.IsTruncated |= child.IsTruncated;
 					group.Meshes.AddRange( child.Meshes );
 					group.Decals.AddRange( child.Decals );
 					group.Children.AddRange( child.Children );
@@ -258,25 +252,19 @@ internal sealed class PrefabLayout
 							groups++;
 						}
 					}
-					if ( model != null && components >= MaxComponents )
-						root.IsTruncated = true;
-					else if ( model != null )
+					if ( model != null )
 					{
 						var pose = root.Pose.ToWorld( WorldTransform.Relative( position, rotation, scale ) );
 						items.Add( (actor, new MeshPlacement( Path.GetFileName( model ), model, pose,
 							Materials: slots == null ? null : Catalog.MaterialKey( slots ) ), null) );
-						components++;
+						componentIndex++;
 					}
 					if ( decal != null && material( decal ) != 0 &&
-						WorldDecal.Create( components.ToString(), decal, root.Pose.ToWorld( WorldTransform.Relative( position, rotation, scale ) ),
+						WorldDecal.Create( componentIndex.ToString(), decal, root.Pose.ToWorld( WorldTransform.Relative( position, rotation, scale ) ),
 							size, order ) is { } projection )
 					{
-						if ( components >= MaxComponents ) root.IsTruncated = true;
-						else
-						{
-							items.Add( (actor, null, projection) );
-							components++;
-						}
+						items.Add( (actor, null, projection) );
+						componentIndex++;
 					}
 					source = model = decal = null;
 					if ( line == "End Actor" ) actor = null;

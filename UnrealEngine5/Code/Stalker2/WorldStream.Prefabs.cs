@@ -249,8 +249,9 @@ public sealed partial class WorldStream
 				clone.Flags |= GameObjectFlags.NotNetworked;
 				clone.SetParent( PrefabFolder(), true );
 			}
+			// Older mounted prefabs may still carry a partial layout.
 			if ( clone.GetComponent<WorldPrefabIdentity>( true ) is { IsTruncated: true } )
-				throw new InvalidOperationException( "Source prefab exceeded the 4,096 component budget." );
+				throw new InvalidOperationException( "Source prefab was marked as incomplete." );
 			Identify( clone, root, rule.Mode );
 			if ( rule.Mode == Mode.Native )
 			{
