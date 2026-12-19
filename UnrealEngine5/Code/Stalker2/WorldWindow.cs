@@ -18,10 +18,16 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	public static Vector3 ToUnreal( Vector3 local ) => UnrealSpace.Direction( local ) * 2.54f + OriginCm;
 	public float RadiusCm => RadiusMetres * 100;
 	public float GeometryCm => GeometryMetres * 100;
+	internal bool TileBased => Rendering == WorldRendering.AdjacentTiles;
+	internal WorldTileWindow Neighbourhood => new( GeometryCell.AtCm( CentreCm ) );
+	internal bool AcceptsSource( Vector3 cm ) => TileBased
+		? UnrealSpace.Finite( cm ) && GeometryCell.AtCm( cm ) == Neighbourhood.Centre
+		: CoversCm( cm );
 	// A distant silhouette or a retained cell is not a local spawn window.
 	// The streaming source can be above the player, so use the horizontal footprint.
 	internal bool CoversCm( Vector3 pointCm )
 	{
+		if ( TileBased ) return UnrealSpace.Finite( pointCm ) && Neighbourhood.Contains( GeometryCell.AtCm( pointCm ) );
 		float reach = Math.Min( RadiusCm, GeometryCm );
 		return UnrealSpace.Finite( pointCm ) && (pointCm - CentreCm).WithZ( 0 ).LengthSquared <= reach * reach;
 	}
@@ -36,7 +42,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	public int PrefetchMetres { get; init; }
 	public int ResidentRadius { get; init; }
 	public float RetainVisualCm => Rendering == WorldRendering.Tiered ? RenderRetainCm : 3000;
-	public bool Tiered => FarGeometryMetres > 0;
+	public bool Tiered => !TileBased && FarGeometryMetres > 0;
 	public float CloseCm => (RenderGeometryMetres > 0 ? RenderGeometryMetres : GeometryMetres) * 100f;
 	public float MidCm => Math.Max( CloseCm, MidGeometryMetres * 100f );
 	public float ProxyStartCm => Tiered ? Math.Max( MidCm, FarGeometryMetres * 100f ) : RenderGeometryCm;
@@ -51,7 +57,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	internal WorldRequest ForPhysics() => this with
 	{
 		Foliage = 0,
-		Rendering = WorldRendering.Tiered,
+		Rendering = TileBased ? WorldRendering.AdjacentTiles : WorldRendering.Tiered,
 		PrefetchMetres = 0,
 		ResidentRadius = 0,
 		DistantFoliageMetres = 0,
@@ -63,6 +69,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 
 	internal bool MovedFrom( Vector3 previousCm, bool includeHeight )
 	{
+		if ( TileBased ) return !AcceptsSource( previousCm );
 		var delta = CentreCm - previousCm;
 		return (Tiered || includeHeight ? delta : delta.WithZ( 0 )).Length >
 			Math.Min( Tiered || Foliage > 0 ? 1200 : 2500, RadiusCm * 0.3f );
@@ -71,6 +78,8 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	public bool Includes( WorldCell c )
 	{
 		if ( c.Layer.Length != 0 && c.Layer != Layer ) return false;
+		if ( TileBased ) return (!c.Baked || Foliage > 0 && c.Grid == WorldGrid.BakedFoliageGridNonDistantTrees) &&
+			Neighbourhood.Reads( c );
 		if ( c.Baked )
 		{
 			if ( Foliage <= 0 ) return false;
@@ -86,6 +95,19 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 
 	public IEnumerable<LandscapeProxy> Tiles( Catalog catalog )
 	{
+		if ( TileBased )
+		{
+			// Terrain is indivisible. Request only the 508 m proxies under the 25 base cells.
+			var area = Neighbourhood;
+			var first = LandscapeProxy.TileAt( area.MinCm );
+			var last = LandscapeProxy.TileAt( area.MaxCm - Vector3.One );
+			var support = LandscapeProxy.TileAt( CentreCm );
+			var tiles = new List<LandscapeProxy>();
+			for ( int j = first.Y; j <= last.Y; ++j )
+				for ( int i = first.X; i <= last.X; ++i )
+					if ( catalog.Landscapes.TryGetValue( (i, j), out var proxy ) ) tiles.Add( proxy );
+			return tiles.OrderByDescending( p => (p.X, p.Y) == support );
+		}
 		float x = CentreCm.x / LandscapeProxy.SpanCm, y = CentreCm.y / LandscapeProxy.SpanCm;
 		// Keep supporting terrain under the farther silhouettes. Road geometry
 		// still uses its own near radius regardless of terrain residency.
@@ -110,10 +132,12 @@ internal readonly record struct GeometryCell( int X, int Y )
 		return At( position );
 	}
 
-	public static GeometryCell At( Vector3 position )
+	public static GeometryCell At( Vector3 position ) => AtCm( UnrealSpace.Direction( position ) * 2.54f );
+
+	public static GeometryCell AtCm( Vector3 cm )
 	{
-		static int Index( float inches ) => (int)MathF.Floor( (inches * 2.54f - WorldCell.Centre) / WorldCell.BaseSpan );
-		return new( Index( position.x ), Index( -position.y ) );
+		static int Index( float value ) => (int)MathF.Floor( (value - WorldCell.Centre) / WorldCell.BaseSpan );
+		return new( Index( cm.x ), Index( cm.y ) );
 	}
 
 	public float DistanceSquared( Vector3 centre ) => WorldCell.DistanceSquared( centre, X, Y, WorldCell.BaseSpan );
@@ -154,6 +178,7 @@ internal sealed class WorldWindow
 	public List<Batch> Cables { get; } = [];
 	readonly HashSet<GeometryCell> sectors = [];
 	readonly HashSet<GeometryCell> near = [];
+	MeshPlacement[] tilePlants;
 	float geometryCm, renderCm;
 	public List<Batch> Batches { get; } = [];
 	public List<UnrealLight> Lights { get; } = [];
@@ -236,7 +261,16 @@ internal sealed class WorldWindow
 		}
 		foreach ( var batch in LoadOrder() )
 		{
-			if ( batch.Key.VisualSource is not { } source ) yield return batch;
+			if ( Request is { TileBased: true } )
+			{
+				// Borealis selects the model LOD for each view. Keep collision independent
+				// of the client's visibility and never submit a second skyline copy.
+				if ( collision && !batch.Clutter && batch.Items.Any( p => p.Collision ) )
+					yield return batch with { PhysicsOnly = true, Tier = WorldLod.Collision };
+				if ( !IsPhysicsOnly && batch.Items.Any( p => !p.HideRenderer ) )
+					yield return batch with { VisualOnly = true, Tier = WorldLod.Native };
+			}
+			else if ( batch.Key.VisualSource is not { } source ) yield return batch;
 			else if ( WorldHlod.IsProxy( batch.Mesh ) )
 			{
 				if ( !failed.Contains( source ) ) yield return batch;
@@ -286,8 +320,16 @@ internal sealed class WorldWindow
 			value = default;
 			return false;
 		}
+		bool tiled = request.TileBased;
+		var tiles = request.Neighbourhood;
 		bool InRange( GeometryCell sector )
 		{
+			if ( tiled )
+			{
+				if ( !tiles.Contains( sector ) ) return false;
+				window.sectors.Add( sector );
+				return true;
+			}
 			if ( window.sectors.Contains( sector ) || window.near.Contains( sector ) ) return true;
 			bool keep = previous?.geometryCm == window.geometryCm && previous.sectors.Contains( sector );
 			float reach = window.geometryCm + (keep ? WorldRequest.RetainCm : 0);
@@ -301,17 +343,22 @@ internal sealed class WorldWindow
 				(physics || request.Tiered) && distance <= visual * visual ) window.near.Add( sector );
 			return physics || window.near.Contains( sector );
 		}
-		var focus = UnrealSpace.Position( request.CentreCm );
+		var focus = UnrealSpace.Position( tiled ? tiles.CentreCm.WithZ( request.CentreCm.z ) : request.CentreCm );
 		float radius = request.RadiusCm * UnrealSpace.InchesPerCm;
 		float Distance( Transform t ) => (t.Position - focus).WithZ( 0 ).LengthSquared;
+		bool Local( Transform pose ) => tiled ? tiles.Contains( GeometryCell.At( pose.Position ) ) : Distance( pose ) <= radius * radius;
 		var nearby = new List<MeshPlacement>();
 		var distantProps = new List<MeshPlacement>();
 		float propReach = request.ProxyStartCm * UnrealSpace.InchesPerCm;
-		var lines = physicsOnly ? null : new PowerLines( focus, radius );
+		var lines = physicsOnly || tiled ? null : new PowerLines( focus, radius );
 		var distantLines = request.Tiered && propReach > radius ? new PowerLines( focus, propReach ) : null;
 		var structures = new Dictionary<BatchKey, List<MeshPlacement>>();
 		var roles = new Dictionary<(WorldGrid, string), bool>();
-		var foliage = physicsOnly ? null : new FoliageSelection( request );
+		// Reuse only the previous window's overlapping placements. Failed reads
+		// and budget or layer changes must repopulate the tiles from scratch.
+		var reusePlants = tiled && !physicsOnly && previous is { SkippedCells: 0, tilePlants: not null } &&
+			previous.Request is { } prior && prior.Foliage == request.Foliage && prior.Layer == request.Layer;
+		var foliage = physicsOnly ? null : new FoliageSelection( request, reusePlants ? previous.Request.Value.Neighbourhood : null );
 		int retained = 0;
 		foreach ( var cell in catalog.World.Cells )
 		{
@@ -351,7 +398,7 @@ internal sealed class WorldWindow
 				window.Unassigned += data.Unassigned;
 				if ( !physicsOnly )
 					foreach ( var cable in data.Cables )
-						if ( Distance( cable.World ) <= radius * radius ) nearby.Add( cable );
+						if ( Local( cable.World ) ) nearby.Add( cable );
 				foreach ( var p in data.Scene.Meshes )
 				{
 					if ( physicsOnly && (!p.Collision || p.Clutter) ) continue;
@@ -361,15 +408,14 @@ internal sealed class WorldWindow
 						roles[role] = geometry = !p.Clutter && WorldComponents.IsLevelGeometry( p.Mesh, cell.Grid );
 					if ( !geometry )
 					{
-						if ( !physicsOnly && !p.Clutter && PowerLines.IsNetwork( p.Mesh ) )
+						if ( lines != null && !p.Clutter && PowerLines.IsNetwork( p.Mesh ) )
 						{
 							lines.Collect( p );
 							distantLines?.Collect( p );
 							continue;
 						}
-						float distance = Distance( p.World );
-						if ( distance <= radius * radius ) nearby.Add( p );
-						else if ( request.Tiered && !p.Clutter && !p.HideRenderer && distance <= propReach * propReach &&
+						if ( Local( p.World ) ) nearby.Add( p );
+						else if ( request.Tiered && !p.Clutter && !p.HideRenderer && Distance( p.World ) <= propReach * propReach &&
 							Priority( p.Mesh ) <= 1 ) distantProps.Add( p );
 						continue;
 					}
@@ -382,11 +428,11 @@ internal sealed class WorldWindow
 				}
 				if ( physicsOnly ) continue;
 				foreach ( var light in data.Scene.Lights )
-					if ( Distance( light.World ) <= radius * radius ) window.Lights.Add( light );
+					if ( Local( light.World ) ) window.Lights.Add( light );
 				foreach ( var decal in data.Decals )
-					if ( (decal.Pose.Position - focus).LengthSquared <= radius * radius ) window.Decals.Add( decal );
+					if ( tiled ? Local( decal.Pose ) : (decal.Pose.Position - focus).LengthSquared <= radius * radius ) window.Decals.Add( decal );
 				foreach ( var sound in data.Sounds )
-					if ( sound.DistanceSquared( focus ) <= radius * radius &&
+					if ( (tiled ? Local( sound.Pose ) : sound.DistanceSquared( focus ) <= radius * radius) &&
 						(sound.Event == null || catalog.Assets.TryGetValue( sound.Event, out var ev ) && ev.Class == "AkAudioEvent") )
 						window.Sounds.Add( sound );
 			}
@@ -453,7 +499,7 @@ internal sealed class WorldWindow
 		cancellation.ThrowIfCancellationRequested();
 		if ( request.Rendering == WorldRendering.ResidentExperiment )
 			window.ResidentPlan = WorldResidentPlan.Read( catalog, request, previous?.ResidentPlan, cancellation );
-		else if ( request.DistantGeometryMetres * 100 > window.renderCm )
+		else if ( !tiled && request.DistantGeometryMetres * 100 > window.renderCm )
 			window.Proxies.AddRange( catalog.World.Architecture.Select( catalog, request, window.near, cancellation,
 				request.Tiered ? window.Previews : null, request.Rendering == WorldRendering.CachedCells
 					? previous?.Proxies.Select( b => b.Key.VisualSource.Value ).ToHashSet() : null ) );
@@ -468,6 +514,30 @@ internal sealed class WorldWindow
 				VisualOnly = exterior,
 				ProxyCovered = covered != null && key.VisualSource is { } source && covered.Contains( source )
 			} ) );
+		}
+		if ( tiled )
+		{
+			// A window-wide nearest-N cut would evict props and their colliders in
+			// retained cells. Keep complete tile batches and time-slice their creation.
+			if ( foliage != null )
+			{
+				var plants = foliage.Select();
+				if ( reusePlants ) plants = plants.Concat( previous.tilePlants.Where( p => tiles.Contains( GeometryCell.At( p.World.Position ) ) ) );
+				window.tilePlants = plants.ToArray();
+				window.BakedPlacements = window.tilePlants.Length;
+				nearby.AddRange( window.tilePlants );
+			}
+			foreach ( var group in nearby.GroupBy( p => (Cell: GeometryCell.At( p.World.Position ), p.Mesh,
+				Mirror: !p.Clutter && IsMirrored( p.World ), p.Clutter, p.Materials) ).OrderBy( g => g.Min( p => Distance( p.World ) ) ) )
+			{
+				var key = group.Key;
+				var items = group.OrderBy( p => p.World.Position.x ).ThenBy( p => p.World.Position.y )
+					.ThenBy( p => p.World.Position.z ).ToArray();
+				var batches = key.Mesh == WorldCables.Path ? window.Cables : window.Batches;
+				batches.Add( Prepare( new( key.Mesh, key.Mirror, key.Clutter, items ) { Cluster = key.Cell } ) );
+			}
+			window.SortSounds( focus );
+			return window;
 		}
 		// Group by the resource so repeated windows, fences and plants share a load. Include
 		// every nearby placement for each chosen model before advancing to the next one.
@@ -536,7 +606,13 @@ internal sealed class WorldWindow
 			else distantProps.AddRange( nearby.Where( p => PowerLines.IsNetwork( p.Mesh ) && !included.Contains( p ) ) );
 			window.tiers = new WorldTierPlan( window, request, previous?.tiers, distantProps, cancellation );
 		}
-		window.Sounds.Sort( ( a, b ) =>
+		window.SortSounds( focus );
+		return window;
+	}
+
+	void SortSounds( Vector3 focus )
+	{
+		Sounds.Sort( ( a, b ) =>
 		{
 			// Keep event-less actor positions available for inspection, after playable sources.
 			int order = b.PlaysOnStart.CompareTo( a.PlaysOnStart );
@@ -544,7 +620,6 @@ internal sealed class WorldWindow
 			if ( order == 0 ) order = a.DistanceSquared( focus ).CompareTo( b.DistanceSquared( focus ) );
 			return order != 0 ? order : string.CompareOrdinal( a.Id, b.Id );
 		} );
-		return window;
 	}
 
 	// Applies only to the independent detail budget.

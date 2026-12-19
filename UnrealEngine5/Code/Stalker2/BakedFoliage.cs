@@ -167,10 +167,11 @@ internal sealed record FoliageBatch( string[] Meshes, Vector3 MinCm, Vector3 Max
 }
 
 /// <summary>Only retain candidates near the viewer. Never expand the entire grid into scene objects.</summary>
-internal sealed class FoliageSelection( WorldRequest request )
+internal sealed class FoliageSelection( WorldRequest request, WorldTileWindow? retained = null )
 {
 	readonly record struct Candidate( FoliageCluster Cluster, byte[] Bytes, int Offset );
 	readonly PriorityQueue<Candidate, float> woody = new(), ground = new(), outerTrees = new(), outerGrass = new();
+	readonly Dictionary<GeometryCell, PriorityQueue<Candidate, float>> tiles = [];
 
 	internal static bool Tree( string path ) => path.Contains( "/nature/trees/", StringComparison.OrdinalIgnoreCase );
 	internal static bool Canopy( string path ) => Tree( path ) || path.Contains( "/nature/bush/", StringComparison.OrdinalIgnoreCase );
@@ -203,6 +204,11 @@ internal sealed class FoliageSelection( WorldRequest request )
 	public void Add( FoliageBatch batch, byte[] data )
 	{
 		if ( data == null || data.LongLength != batch.Payload.Size ) throw new InvalidDataException( "Short foliage payload." );
+		if ( request.TileBased )
+		{
+			AddTiles( batch, data );
+			return;
+		}
 		float outer = OuterCm( request );
 		var centre = request.CentreCm;
 		uint seed = unchecked((uint)batch.MinCm.x * 2246822519u + (uint)batch.MinCm.y * 3266489917u);
@@ -255,9 +261,40 @@ internal sealed class FoliageSelection( WorldRequest request )
 		}
 	}
 
+	// Keep authored vegetation stable in each cell. Sampling uses the record's
+	// location in the archive, so moving the camera can't reshuffle a field.
+	void AddTiles( FoliageBatch batch, byte[] data )
+	{
+		var area = request.Neighbourhood;
+		uint seed = unchecked((uint)batch.MinCm.x * 2246822519u + (uint)batch.MinCm.y * 3266489917u);
+		foreach ( var cluster in batch.Clusters )
+		{
+			var range = cluster.Range;
+			// The separate field cards stand in for real plants in the distance.
+			if ( FieldProxy( cluster.Mesh ) || !area.Intersects( range.MinPosition, range.MaxPosition ) ) continue;
+			if ( retained is { } prior && prior.Contains( GeometryCell.AtCm( range.MinPosition ) ) &&
+				prior.Contains( GeometryCell.AtCm( range.MaxPosition ) ) ) continue;
+			float priority = Tree( cluster.Mesh ) ? 0 : cluster.Group == 2 ? 2 : 1;
+			for ( int i = 0, at = cluster.Offset; i < cluster.Count; ++i, at += range.Stride )
+			{
+				var cell = GeometryCell.AtCm( range.Position( data.AsSpan( at ) ) );
+				if ( !area.Contains( cell ) || retained?.Contains( cell ) == true ) continue;
+				if ( !tiles.TryGetValue( cell, out var queue ) ) tiles[cell] = queue = new();
+				float roll = unchecked((uint)at * 2654435761u + seed) * (1f / uint.MaxValue);
+				Keep( queue, WorldTileWindow.Allocation( cell, request.Foliage ), new( cluster, data, at ), priority + roll );
+			}
+		}
+	}
+
 	public IEnumerable<MeshPlacement> Select()
 	{
 		if ( request.Foliage <= 0 ) yield break;
+		if ( request.TileBased )
+		{
+			foreach ( var tile in tiles.Values )
+				foreach ( var item in tile.UnorderedItems ) yield return Placement( item.Element );
+			yield break;
+		}
 		int nearby = request.Foliage - outerTrees.Count - outerGrass.Count;
 		while ( woody.Count > nearby ) woody.Dequeue();
 		while ( ground.Count > nearby - woody.Count ) ground.Dequeue();

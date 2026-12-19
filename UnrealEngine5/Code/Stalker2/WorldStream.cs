@@ -77,17 +77,27 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		data[nameof( AllowCameraFallback )] ??= true;
 	}
 
-	[Property, Range( 50, 250 )] public int GeometryMetres { get; set; } = 100;
-	[Property, Title( "Near Visuals (metres)" ), Range( 0, 250 )]
+	/// <summary>Adjacent Tiles keeps a 5×5 neighbourhood of 63.5 m cells loaded. The renderer chooses visible detail per view.</summary>
+	[Property] public WorldRendering Rendering { get; set; } = WorldRendering.CachedCells;
+	[Property, Range( 50, 250 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int GeometryMetres { get; set; } = 100;
+	[Property, Title( "Near Visuals (metres)" ), Range( 0, 250 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
 	public int RenderGeometryMetres { get; set; } = 75;
-	[Property, Title( "Medium Visuals (metres)" ), Range( 25, 300 )] public int MidGeometryMetres { get; set; } = 120;
-	[Property, Title( "Far Visuals (metres)" ), Range( 50, 350 )] public int FarGeometryMetres { get; set; } = 160;
-	[Property, Range( 0, 450 )] public int DistantGeometryMetres { get; set; } = 300;
-	[Property, Title( "Detail Radius (metres)" ), Range( 25, 200 )] public int RadiusMetres { get; set; } = 75;
-	[Property, Title( "Detail Model Budget" ), Range( 8, 1024 )] public int ModelBudget { get; set; } = 256;
-	[Property, Title( "Detail Instance Budget" ), Range( 100, 16000 )] public int InstanceBudget { get; set; } = 4000;
+	[Property, Title( "Medium Visuals (metres)" ), Range( 25, 300 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int MidGeometryMetres { get; set; } = 120;
+	[Property, Title( "Far Visuals (metres)" ), Range( 50, 350 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int FarGeometryMetres { get; set; } = 160;
+	[Property, Range( 0, 450 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int DistantGeometryMetres { get; set; } = 300;
+	[Property, Title( "Detail Radius (metres)" ), Range( 25, 200 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int RadiusMetres { get; set; } = 75;
+	[Property, Title( "Detail Model Budget" ), Range( 8, 1024 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int ModelBudget { get; set; } = 256;
+	[Property, Title( "Detail Instance Budget" ), Range( 100, 16000 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int InstanceBudget { get; set; } = 4000;
 	[Property, Range( 0, 32000 )] public int FoliageBudget { get; set; } = 8000;
-	[Property, Range( 0, 250 )] public int DistantFoliageMetres { get; set; } = 180;
+	[Property, Range( 0, 250 ), HideIf( nameof( Rendering ), WorldRendering.AdjacentTiles )]
+	public int DistantFoliageMetres { get; set; } = 180;
 	[Property, Range( 0, 64 )] public int LightBudget { get; set; } = 12;
 	[Property, Range( 0, 8 )] public int LocalShadowBudget { get; set; } = 2;
 	[Property, Range( 0, 256 )] public int DecalBudget { get; set; } = 64;
@@ -96,9 +106,10 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	[Property] public bool Collision { get; set; } = true;
 	/// <summary>Combine compatible small, single-level mid and far building sections in Play.</summary>
 	[Property] public bool BatchArchitecture { get; set; } = true;
-	[Property] public WorldRendering Rendering { get; set; } = WorldRendering.CachedCells;
-	[Property, Range( 0, 150 )] public int PrefetchMetres { get; set; } = 40;
-	[Property] public ResidentExtent ResidentTestExtent { get; set; } = ResidentExtent.Metres500;
+	[Property, Range( 0, 150 ), ShowIf( nameof( Rendering ), WorldRendering.CachedCells )]
+	public int PrefetchMetres { get; set; } = 40;
+	[Property, ShowIf( nameof( Rendering ), WorldRendering.ResidentExperiment )]
+	public ResidentExtent ResidentTestExtent { get; set; } = ResidentExtent.Metres500;
 	[Property, Range( 0.5f, 8f )] public float StreamingBudgetMs { get; set; } = 1.5f;
 	[Property, Range( 1, 64 )] public int ColliderBudgetPerFrame { get; set; } = 8;
 	WorldCacheBuild cacheBuild;
@@ -330,7 +341,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			reading = null;
 			// Never present an obsolete spawn window after a teleport or a source handoff.
 			// Ordinary movement within the old footprint still makes progress.
-			if ( waitingForSource || current is { } pendingRequest && !pendingRequest.CoversCm( cm ) )
+			if ( waitingForSource || current is { } pendingRequest && !pendingRequest.AcceptsSource( cm ) )
 			{
 				_ = task.Exception;
 				current = null;

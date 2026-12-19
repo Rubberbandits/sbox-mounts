@@ -67,7 +67,7 @@ internal sealed class WorldPhysicsPlan
 						// New distant props must not rebuild every local collider of
 						// that type. Buildings retain their original sector and layer.
 						var key = new BatchKey( batch.Mesh, mirror, batch.Cell, item.Materials, batch.ArchitectureLayer,
-							true, batch.Cell.HasValue ? null : WorldTierPlan.Cluster( item.World.Position ) );
+							true, batch.Cell.HasValue ? null : batch.Cluster ?? WorldTierPlan.Cluster( item.World.Position ) );
 						if ( !groups.TryGetValue( key, out var group ) ) groups.Add( key, group = new() );
 						owner = (group, group.Items.Count);
 						bodies.Add( (mirror, pose), owner );

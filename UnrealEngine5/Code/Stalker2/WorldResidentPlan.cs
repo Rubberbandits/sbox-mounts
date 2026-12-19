@@ -11,7 +11,9 @@ public enum WorldRendering
 {
 	Tiered,
 	CachedCells,
-	ResidentExperiment
+	ResidentExperiment,
+	/// <summary>Keep the current 63.5 m partition cell and two complete rings of neighbours. Use native model LODs.</summary>
+	AdjacentTiles
 }
 
 public enum ResidentExtent

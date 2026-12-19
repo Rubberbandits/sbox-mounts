@@ -57,7 +57,7 @@ public sealed partial class WorldStream
 			{
 				bool found = false;
 				foreach ( var next in Live )
-					if ( next.Id == prior.Id && next.Visual == prior.Visual && prior.Request.CoversCm( next.Request.CentreCm ) )
+					if ( next.Id == prior.Id && next.Visual == prior.Visual && prior.Request.AcceptsSource( next.Request.CentreCm ) )
 					{
 						found = true;
 						break;
