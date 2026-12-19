@@ -109,6 +109,8 @@ public sealed partial class WorldStream
 		var focus = GrassShadowFocus.FromSource( cm, GrassShadowMetres );
 		if ( focus.MovedFrom( grassFocus ) )
 		{
+			foreach ( var draws in nativeFoliage.Values )
+				draws.UpdateShadows( focus, focus.Metres == grassFocus.Metres );
 			foreach ( var layer in grassLayers.Values )
 				layer.Update( focus, focus.Metres == grassFocus.Metres, grassRefresh );
 			grassFocus = focus;

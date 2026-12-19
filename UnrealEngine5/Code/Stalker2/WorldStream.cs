@@ -58,7 +58,7 @@ internal sealed class WorldLoader( Catalog catalog ) : SceneLoader<Base.GameMoun
 	}
 }
 
-/// <summary>A moving window into WorldMap_WP. The engine manages Clutter tiles and loaded native assets.</summary>
+/// <summary>A moving window into WorldMap_WP with native instance batches and local physics.</summary>
 [Title( "STALKER 2 World Partition" )]
 public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 {
@@ -559,12 +559,16 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 				}
 				if ( batch.Clutter && resident.Tier == batch.Tier )
 				{
-					var renderer = resident.Group.GetComponent<ClutterComponent>();
-					var grid = Scene.GetSystem<ClutterGridSystem>();
 					var poses = Array.ConvertAll( batch.Items, item => Local( item.World ) );
-					grid.InvalidateTilesInBounds( renderer, Bounds( Foliage[batch.Mesh] ) );
-					SetFoliage( batch.Mesh, poses, renderer );
-					grid.InvalidateTilesInBounds( renderer, Bounds( poses ) );
+					if ( batch.Tier == WorldLod.Native ) SetNativeFoliage( batch, resident.Model, poses );
+					else
+					{
+						var renderer = resident.Group.GetComponent<ClutterComponent>();
+						var grid = Scene.GetSystem<ClutterGridSystem>();
+						grid.InvalidateTilesInBounds( renderer, Bounds( Foliage[batch.Mesh] ) );
+						SetFoliage( batch.Mesh, poses, renderer );
+						grid.InvalidateTilesInBounds( renderer, Bounds( poses ) );
+					}
 					active[key] = resident with { Items = batch.Items, Placed = batch.Items.Length };
 					continue;
 				}
@@ -582,6 +586,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 
 	void RemoveGroup( WorldWindow.BatchKey key )
 	{
+		RemoveNativeFoliage( key );
 		if ( active.Remove( key, out var old ) ) Retire( old.Group );
 	}
 
@@ -838,7 +843,15 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 				(previous.Items == batch.Items || previous.Items.SequenceEqual( batch.Items )) )
 				(group, placed, instanced) = (previous.Group, previous.Placed, previous.Instanced);
 			else if ( batch.VisualOnly || batch.PhysicsOnly ) outgoing = previous.Group;
-			else Retire( previous.Group );
+			else
+			{
+				if ( batch.Clutter )
+				{
+					RemoveNativeFoliage( key );
+					RemoveFoliage( batch.Mesh );
+				}
+				Retire( previous.Group );
+			}
 		}
 		if ( replacement is { } staged )
 		{
@@ -846,9 +859,14 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			replacement = null;
 		}
 		group ??= Container( batch.PhysicsOnly ? $"Collision · {batch.Items[0].Name}" : batch.Items[0].Name, ParentFor( batch ) );
-		if ( batch.Clutter )
+		if ( batch.Clutter && batch.Tier == WorldLod.Native )
 		{
-			var resource = GameResource.Load<ClutterDefinition>( "mount://stalker2/" + FoliageLoader.PathFor( batch.Mesh, batch.Tier == WorldLod.Native ) );
+			SetNativeFoliage( batch, model, Array.ConvertAll( batch.Items, item => Local( item.World ) ) );
+			placed = batch.Items.Length;
+		}
+		else if ( batch.Clutter )
+		{
+			var resource = GameResource.Load<ClutterDefinition>( "mount://stalker2/" + FoliageLoader.PathFor( batch.Mesh ) );
 			if ( resource == null ) { group.Destroy(); ++failedBatches; Report( batch.Mesh ); return true; }
 			var renderer = group.AddComponent<ClutterComponent>();
 			renderer.Mode = ClutterComponent.ClutterMode.Infinite;
@@ -978,6 +996,8 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		pendingTerrain.Clear();
 		queue.Clear();
 		Foliage.Clear();
+		foreach ( var draws in nativeFoliage.Values ) draws.Clear();
+		nativeFoliage.Clear();
 		ResetGrassShadows();
 		current = null;
 		residentWindow = null;

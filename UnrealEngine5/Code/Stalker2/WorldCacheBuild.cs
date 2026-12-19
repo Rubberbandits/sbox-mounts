@@ -120,13 +120,14 @@ internal sealed class WorldCacheBuild( Catalog catalog, string layer, Vector3 st
 			origin = resume.centre;
 			dependencies.UnionWith( resume.seen );
 		}
+		bool NewMesh( string path, string slots, bool mirror ) => dependencies.Add( $"mesh/{path}/{slots}/{mirror}" );
 		IEnumerable<Action> Assets( IEnumerable<MeshPlacement> items )
 		{
 			foreach ( var item in items )
 			{
 				string path = item.Mesh, slots = item.Materials;
 				UnrealSpace.ResolveScale( item.World, out bool mirror );
-				if ( !item.HideRenderer && dependencies.Add( $"mesh/{path}/{slots}/{mirror}" ) )
+				if ( !item.HideRenderer && NewMesh( path, slots, mirror ) )
 					yield return () => cache.Prepare( path, slots, WorldLod.Native, dependencies, mirror );
 				if ( item.Collision && !item.Clutter && dependencies.Add( $"collision/{path}" ) )
 					yield return () => cache.Prepare( path, null, WorldLod.Collision );
@@ -143,7 +144,7 @@ internal sealed class WorldCacheBuild( Catalog catalog, string layer, Vector3 st
 				foreach ( var action in Assets( data.Scene.Meshes.Concat( data.Cables ) ) ) yield return action;
 				if ( data.Foliage != null )
 					foreach ( var path in data.Foliage.Clusters.Select( x => x.Mesh ).Distinct() )
-						if ( dependencies.Add( $"mesh/{path}/" ) ) yield return () => cache.Prepare( path, null, WorldLod.Near, dependencies );
+						if ( NewMesh( path, null, false ) ) yield return () => cache.Prepare( path, null, WorldLod.Native, dependencies );
 				foreach ( var root in data.Prefabs )
 				{
 					if ( root.Source == null || !catalog.Assets.TryGetValue( root.Source, out var entry ) ||

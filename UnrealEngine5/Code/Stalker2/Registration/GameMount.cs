@@ -47,10 +47,7 @@ public sealed class GameMount : Base.GameMount
 						() => catalog.Cache?.Collision( entry.Chunk ) ?? catalog.CollisionMesh( entry.Chunk ),
 						( name, mirrored, slots ) => catalog.Cache?.LoadModel( name, entry.Chunk, mirrored, slots ) );
 					if ( WorldComponents.IsClutter( path ) )
-					{
 						assets.Clutter( FoliageLoader.PathFor( path ), new FoliageLoader( path ) );
-						assets.Clutter( FoliageLoader.PathFor( path, true ), new FoliageLoader( path, true ) );
-					}
 					break;
 				case "SkeletalMesh": assets.SkeletalMesh( path, () => catalog.Character( entry.Chunk ) ); break;
 				case "Skeleton": assets.Skeleton( path, () => catalog.Skeleton( entry.Chunk ) ); break;
