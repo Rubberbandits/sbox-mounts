@@ -62,6 +62,8 @@ internal sealed partial class WorldComponents
 	{
 		if ( package.Exports[child].Class == Static )
 		{
+			if ( WaterRoot( r, fields, out int surface, out int volume ) && surface == child &&
+				IsWaterComponent( volume, owner ) ) return true;
 			// This Blueprint makes the barrel itself the actor root. Its
 			// component reference and AActor.RootComponent must agree.
 			if ( !package.TryTemplate( (int)owner, out var path, out _ ) ||

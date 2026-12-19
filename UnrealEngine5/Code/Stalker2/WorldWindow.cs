@@ -195,6 +195,7 @@ internal sealed class WorldWindow
 	public List<WorldSound> Sounds { get; } = [];
 	public List<WorldDecal> Decals { get; } = [];
 	internal List<WorldPrefabRoot> Prefabs { get; } = [];
+	internal HashSet<WorldWater> Water { get; } = [];
 	internal readonly HashSet<string> PrefabOwners = new( StringComparer.Ordinal );
 
 	// Dedicated gameplay replacements must still arrive when static mesh collision is disabled.

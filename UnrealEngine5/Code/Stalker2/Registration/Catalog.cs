@@ -26,6 +26,7 @@ internal sealed class Catalog
 	public readonly Dictionary<string, Entry> Assets = new( StringComparer.OrdinalIgnoreCase );
 	public readonly Dictionary<(int X, int Y), LandscapeProxy> Landscapes = new();
 	public readonly WorldPartition World = new();
+	internal readonly WorldWaterIndex Water;
 	internal readonly DecalProjections Projections;
 	internal readonly Lazy<Vector3[]> WindowColors;
 	internal readonly Lazy<Vector3[][]> VariationColors;
@@ -39,6 +40,7 @@ internal sealed class Catalog
 		path != null && meshNames.Value.TryGetValue( Path.GetFileName( path ), out var resolved ) ? resolved : null;
 
 	readonly Dictionary<ulong, string> materialPaths = new();
+	internal string MaterialPath( ulong id ) => materialPaths.GetValueOrDefault( id );
 	readonly Dictionary<ulong, bool> volumeMaterials = new();
 
 	// Only queried for primitive shells. Keep this lazy so registering the
@@ -86,6 +88,7 @@ internal sealed class Catalog
 
 	public Catalog( IEnumerable<string> files, Func<string, Stream> open )
 	{
+		Water = new( this );
 		var containers = files.Where( IsContainer ).OrderBy( Patch ).ThenBy( x => x, StringComparer.OrdinalIgnoreCase ).ToArray();
 		CacheStamp = new( () =>
 		{
@@ -158,6 +161,7 @@ internal sealed class Catalog
 			if ( path.Contains( "/_Generated_/Terrain_L", StringComparison.OrdinalIgnoreCase ) )
 			{
 				string name = Path.GetFileName( path );
+				Water.Index( name, chunk );
 				if ( RoadTile.Coordinates( name, out int x, out int y ) )
 					roads.Add( (x, y), new( () => Cache?.Road( chunk, x, y ) ?? RoadTile.Read( this, chunk, x, y ) ) );
 				foreach ( var proxy in LandscapeProxy.Index( chunk ) )
@@ -264,8 +268,8 @@ internal sealed class Catalog
 		return WorldGeometry.PrepareCollision( package.Name, geometry );
 	}
 
-	// Road curves depend on the UVs as well as the positions of the source ribbon.
-	internal StaticMeshLod RoadSurface( IoChunk chunk ) =>
+	// Road curves use the ribbon UVs. Water footprints use the original vertex positions.
+	internal StaticMeshLod SurfaceBuffers( IoChunk chunk ) =>
 		Exports.FirstMesh( new ZenPackage( chunk.Read(), 5 ), b => ReadBulk( chunk.Id.Package, b ), StaticMeshLod.ReadBuffers );
 
 	public Base.StaticMeshAsset Mesh( IoChunk chunk, bool world = false, string slots = null )

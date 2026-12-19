@@ -136,7 +136,7 @@ internal sealed class RoadTile
 				pose.Position += UnrealSpace.Position( WorldTransform.Vector( root ) );
 			}
 		}
-		var lod = catalog.RoadSurface( catalog.Assets[path].Chunk );
+		var lod = catalog.SurfaceBuffers( catalog.Assets[path].Chunk );
 		var origin = Pivot( lod );
 		bool decal = Decal( path );
 		bool dirt = path.Contains( "/SM_DirtyRoad_", StringComparison.OrdinalIgnoreCase );

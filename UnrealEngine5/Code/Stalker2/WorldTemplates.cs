@@ -189,7 +189,7 @@ internal record struct StaticPart( string Mesh, ulong[] Materials, Vector3 Locat
 		string.Equals( Mesh, "/Game/_Stalker_2/VFX/Anomalies/Archi_FireVortex/Skeleton/SM_CubeTornado", StringComparison.OrdinalIgnoreCase );
 
 	internal static bool Read( ZenPackage p, BinaryReader r, List<UnversionedProperties.Slot> fields,
-		Func<string, ulong> materialId, StaticPart inherited, out StaticPart part, int shift = 0, bool atMesh = false )
+		Func<string, ulong> materialId, StaticPart inherited, out StaticPart part, int shift = 0, bool atMesh = false, bool water = false )
 	{
 		part = inherited;
 		foreach ( var f in fields )
@@ -221,6 +221,8 @@ internal record struct StaticPart( string Mesh, ulong[] Materials, Vector3 Locat
 			}
 			switch ( index )
 			{
+				case 0 when water: r.ReadInt32(); break; // ForcedLodModel on painted water planes.
+				case 109 when water: if ( r.ReadByte() > 1 ) return false; break;
 				case -14 when shift != 0: r.ReadInt32(); break;
 				case 4:
 					int mesh = r.ReadInt32();
