@@ -153,7 +153,7 @@ internal sealed partial class WorldHlod
 		WorldCell.Centre + (cell.Y + 0.5f) * WorldCell.BaseSpan, 0 ) );
 
 	internal List<WorldWindow.Batch> Select( Catalog catalog, WorldRequest request, IReadOnlySet<GeometryCell> detailed,
-		CancellationToken cancellation, List<WorldWindow.Batch> previews = null )
+		CancellationToken cancellation, List<WorldWindow.Batch> previews = null, IReadOnlySet<WorldWindow.Source> retained = null )
 	{
 		var result = new List<WorldWindow.Batch>();
 		float outer = Math.Clamp( request.DistantGeometryMetres, 0, 450 ) * 100;
@@ -175,6 +175,13 @@ internal sealed partial class WorldHlod
 				if ( distance > outer * outer ) continue;
 				bool preview = distance <= inner * inner || detailed.Contains( actor.Cell );
 				if ( preview && (previews == null || !detailed.Contains( actor.Cell ) || distance < 2500 * 2500) ) continue;
+				// Prefer an existing skyline sector over an equally distant newcomer when
+				// the proxy budget is full. Keep the real near and far limits above.
+				if ( !preview && retained?.Contains( new( actor.Cell, cell.Layer ) ) == true )
+				{
+					float adjusted = Math.Max( 0, MathF.Sqrt( distance ) - request.RetainVisualCm );
+					distance = adjusted * adjusted;
+				}
 				candidates.Add( (map, actor, distance, preview) );
 			}
 		}

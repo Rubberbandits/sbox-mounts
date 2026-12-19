@@ -132,6 +132,8 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	readonly Dictionary<(string Mesh, bool Mirror, string Materials, WorldLod Tier), Model> loaded = new();
 	readonly HashSet<WorldWindow.Source> failedProxies = [];
 	readonly WorldHandoff handoff = new();
+	readonly Queue<(long Frame, WorldWindow.BatchKey Key)> retiring = [];
+	long renderFrame;
 	WorldRenderRegistry renderGroups;
 	readonly Dictionary<GeometryCell, GameObject> areas = new();
 	readonly Queue<WorldWindow.Batch> queue = new();
@@ -229,7 +231,13 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		finally { updating = false; }
 	}
 
-	void FlushRenderGroups() => renderGroups?.Flush( BatchArchitecture, queue.Count == 0 && pending.Mesh == null );
+	void FlushRenderGroups()
+	{
+		while ( retiring.TryPeek( out var old ) && old.Frame <= renderFrame )
+			RemoveGroup( retiring.Dequeue().Key );
+		renderGroups?.Flush( BatchArchitecture, queue.Count == 0 && pending.Mesh == null );
+		renderFrame++;
+	}
 
 	bool TryGetCentre( out Vector3 cm )
 	{
@@ -482,6 +490,8 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	void SyncGeometry( WorldWindow window )
 	{
 		geometryDirty = false;
+		// Re-evaluate any short-lived overlaps against the new selection.
+		retiring.Clear();
 		queue.Clear();
 		loaded.Clear();
 		prepared.Clear();
@@ -515,6 +525,9 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 			if ( !key.Cell.HasValue && !key.PhysicsOnly ) RemoveFoliage( key.Mesh );
 		}
 		var sectors = window.Geometry.Concat( window.Scenery ).Concat( window.Proxies ).Select( b => b.Cell.Value ).ToHashSet();
+		// Handoff and fallback groups can still own a sector the new plan has left.
+		foreach ( var key in active.Keys )
+			if ( key.Cell is { } sector ) sectors.Add( sector );
 		if ( server != null )
 			foreach ( var batch in server.Plan.Physics.Batches )
 				if ( batch.Cell is { } cell ) sectors.Add( cell );
@@ -592,7 +605,13 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 	{
 		if ( swap == null ) return;
 		foreach ( var next in swap.Incoming ) active[next].Group.Enabled = true;
-		foreach ( var prior in swap.Outgoing ) RemoveGroup( prior );
+		// Give incoming scene objects two render submissions before withdrawing
+		// the old silhouette. Only visual handoffs can overlap, never colliders.
+		foreach ( var prior in swap.Outgoing )
+		{
+			if ( Rendering == WorldRendering.Tiered || Scene.IsEditor ) RemoveGroup( prior );
+			else retiring.Enqueue( (renderFrame + 2, prior) );
+		}
 	}
 
 	void SyncLightsAndSources( WorldWindow window )
@@ -950,6 +969,7 @@ public sealed partial class WorldStream : Component, Component.ExecuteInEditor
 		loaded.Clear();
 		replacement = null;
 		handoff.Clear();
+		retiring.Clear();
 		failedProxies.Clear();
 		terrain.Clear();
 		pendingTerrain.Clear();

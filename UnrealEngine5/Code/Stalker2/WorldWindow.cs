@@ -34,6 +34,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 	public int FarGeometryMetres { get; init; }
 	public WorldRendering Rendering { get; init; }
 	public int PrefetchMetres { get; init; }
+	public float RetainVisualCm => Rendering == WorldRendering.Tiered ? RenderRetainCm : 3000;
 	public bool Tiered => FarGeometryMetres > 0;
 	public float CloseCm => (RenderGeometryMetres > 0 ? RenderGeometryMetres : GeometryMetres) * 100f;
 	public float MidCm => Math.Max( CloseCm, MidGeometryMetres * 100f );
@@ -77,7 +78,7 @@ internal readonly record struct WorldRequest( Vector3 CentreCm, float RadiusMetr
 			return c.Grid == WorldGrid.BakedFoliageGridNonDistantTrees && c.DistanceSquared( CentreCm ) <= reach * reach;
 		}
 		// The pivot of an actor can lie outside its owning grid square.
-		float radius = Math.Max( RadiusCm, ReadCm + RetainCm ) + 3200;
+		float radius = Math.Max( RadiusCm, ReadCm + Math.Max( RetainCm, RetainVisualCm ) ) + 3200;
 		return c.DistanceSquared( CentreCm ) <= radius * radius;
 	}
 
@@ -289,7 +290,7 @@ internal sealed class WorldWindow
 			if ( physics ) window.sectors.Add( sector );
 			if ( physicsOnly ) return physics;
 			bool retainedNear = previous?.renderCm == window.renderCm && previous.near.Contains( sector );
-			float visual = window.renderCm + (retainedNear ? WorldRequest.RenderRetainCm : 0);
+			float visual = window.renderCm + (retainedNear ? request.RetainVisualCm : 0);
 			if ( (physics && window.renderCm >= window.geometryCm) ||
 				(physics || request.Tiered) && distance <= visual * visual ) window.near.Add( sector );
 			return physics || window.near.Contains( sector );
@@ -446,7 +447,8 @@ internal sealed class WorldWindow
 		cancellation.ThrowIfCancellationRequested();
 		if ( request.DistantGeometryMetres * 100 > window.renderCm )
 			window.Proxies.AddRange( catalog.World.Architecture.Select( catalog, request, window.near, cancellation,
-				request.Tiered ? window.Previews : null ) );
+				request.Tiered ? window.Previews : null, request.Rendering == WorldRendering.CachedCells
+					? previous?.Proxies.Select( b => b.Key.VisualSource.Value ).ToHashSet() : null ) );
 		var covered = physicsOnly ? null : window.Proxies.Select( b => b.Key.VisualSource.Value ).ToHashSet();
 		Batch Prepare( Batch batch ) => physicsOnly ? batch with { PhysicsOnly = true, Tier = WorldLod.Collision } : batch;
 		foreach ( var (key, items) in structures.OrderBy( pair => pair.Value.Min( p => Distance( p.World ) ) ) )
@@ -472,9 +474,20 @@ internal sealed class WorldWindow
 		}
 		window.BakedPlacements = selected.Sum( g => g.Count() );
 		var reserved = selected.Select( g => (g.Key, false, (string)null) ).ToHashSet();
-		var groups = nearby.OrderBy( m => Distance( m.World ) )
+		// A small preference for retained props prevents a saturated model budget
+		// cycling between equally close groups. Eligibility still uses the real radius.
+		var retainedProps = request.Rendering != WorldRendering.Tiered && previous?.Request?.Layer == request.Layer
+			? previous?.Batches.Where( b => !b.Clutter ).SelectMany( b => b.Items ).ToHashSet() : null;
+		float Rank( MeshPlacement item )
+		{
+			float distance = Distance( item.World );
+			if ( item.Clutter || retainedProps?.Contains( item ) != true ) return distance;
+			float adjusted = Math.Max( 0, MathF.Sqrt( distance ) - 800 * UnrealSpace.InchesPerCm );
+			return adjusted * adjusted;
+		}
+		var groups = nearby.OrderBy( Rank )
 			.GroupBy( m => (m.Mesh, Mirror: !m.Clutter && IsMirrored( m.World ), m.Clutter, m.Materials) )
-			.OrderBy( g => Distance( g.First().World ) * Priority( g.Key.Mesh ) );
+			.OrderBy( g => Rank( g.First() ) * Priority( g.Key.Mesh ) );
 		int remaining = request.Placements;
 		var chosen = new List<MeshPlacement>();
 		foreach ( var group in groups )
