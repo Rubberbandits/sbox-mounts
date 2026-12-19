@@ -8,5 +8,6 @@ internal enum WorldLod
 	Mid,
 	Far,
 	Proxy,
-	Collision
+	Collision,
+	Native
 }

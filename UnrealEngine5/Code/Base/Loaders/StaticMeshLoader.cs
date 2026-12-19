@@ -51,6 +51,7 @@ internal sealed class StaticMeshLoader( Func<bool, string, StaticMeshAsset> read
 	static readonly (WorldLod Tier, string Stem, string Mirrored)[] children =
 	[
 		(WorldLod.Near, "world", "world_mirrored"),
+		(WorldLod.Native, "world_native", "world_mirrored_native"),
 		(WorldLod.Mid, "world_mid", "world_mirrored_mid"),
 		(WorldLod.Far, "world_far", "world_mirrored_far"),
 		(WorldLod.Proxy, "world_proxy", "world_mirrored_proxy"),
@@ -108,11 +109,14 @@ internal sealed class StaticMeshLoader( Func<bool, string, StaticMeshAsset> read
 		// A real collision child must never fall back to the visual mesh reader.
 		if ( childTier == WorldLod.Collision )
 			return collision == null ? null : new CollisionMeshLoader( collision, flip ) { Flags = ResourceFlags.DeveloperOnly };
-		return new StaticMeshLoader( read, flip, true, overrides, childTier ) { Flags = ResourceFlags.DeveloperOnly };
+		return new StaticMeshLoader( read, flip, true, overrides, childTier ) { Flags = ResourceFlags.DeveloperOnly, Compiled = Compiled };
 	}
+
+	internal Func<string, bool, string, Model> Compiled { get; init; }
 
 	protected override object Load()
 	{
+		if ( tier == WorldLod.Native && Compiled?.Invoke( Path, mirrored, slots ) is { } cached ) return cached;
 		var asset = read( world, slots );
 		if ( asset.Lod.UnreadLevels > 0 )
 		{
@@ -152,7 +156,7 @@ internal sealed class StaticMeshLoader( Func<bool, string, StaticMeshAsset> read
 		return model;
 	}
 
-	static void Remember( Model model, StaticMeshAsset source, bool castsShadows )
+	internal static void Remember( Model model, StaticMeshAsset source, bool castsShadows )
 	{
 		var info = new RenderInfo( source, castsShadows );
 		renderInfo.AddOrUpdate( model, info );
@@ -292,20 +296,25 @@ internal sealed class StaticMeshLoader( Func<bool, string, StaticMeshAsset> read
 				? MaterialLoader.Create( Host, $"{Path}/local-{section.Material}.vmat", local.Data, world, false, local.Color, tier: tier )
 				: Host.SectionMaterial( asset.Materials, section.Material, world, Path, source, asset.WireCoverage, asset.SubstitutedSlots, tier: tier );
 
-			var vertices = lod.Vertices.AsSpan( section.MinVertex, section.MaxVertex - section.MinVertex + 1 );
-			var indices = lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ).ToArray();
-			for ( int i = 0; i < indices.Length; ++i ) indices[i] -= section.MinVertex;
-
-			var mesh = new Mesh( material );
-			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
-			mesh.CreateIndexBuffer( indices.Length, indices );
-			var bounds = BBox.FromPositionAndSize( vertices[0].Position, 0 );
-			foreach ( var vertex in vertices ) bounds = bounds.AddPoint( vertex.Position );
-			// Allow for the surface shader's bounded wire displacement. Keep
-			// exact, unexpanded source vertices in the collision mesh.
-			mesh.Bounds = asset.WireCoverage ? bounds.Grow( 4 ) : bounds;
-			builder.AddMesh( mesh, level );
+			AddSection( builder, lod, section, material, level, asset.WireCoverage );
 		}
+	}
+
+	internal static void AddSection( ModelBuilder builder, StaticMeshLod lod, StaticMeshLod.Section section, Material material, int level, bool wire )
+	{
+		var vertices = lod.Vertices.AsSpan( section.MinVertex, section.MaxVertex - section.MinVertex + 1 );
+		var indices = lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ).ToArray();
+		for ( int i = 0; i < indices.Length; ++i ) indices[i] -= section.MinVertex;
+
+		var mesh = new Mesh( material );
+		mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+		mesh.CreateIndexBuffer( indices.Length, indices );
+		var bounds = BBox.FromPositionAndSize( vertices[0].Position, 0 );
+		foreach ( var vertex in vertices ) bounds = bounds.AddPoint( vertex.Position );
+		// Allow for the surface shader's bounded wire displacement. Keep
+		// exact, unexpanded source vertices in the collision mesh.
+		mesh.Bounds = wire ? bounds.Grow( 4 ) : bounds;
+		builder.AddMesh( mesh, level );
 	}
 }
 

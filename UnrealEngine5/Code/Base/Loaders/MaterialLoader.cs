@@ -93,6 +93,7 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 
 	internal static WorldProfile Profile( WorldLod tier )
 	{
+		if ( tier == WorldLod.Native ) tier = WorldLod.Near;
 		foreach ( var profile in profiles )
 			if ( profile.Tier == tier ) return profile;
 		throw new ArgumentOutOfRangeException( nameof( tier ) );

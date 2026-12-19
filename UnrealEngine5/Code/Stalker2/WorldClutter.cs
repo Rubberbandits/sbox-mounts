@@ -7,9 +7,9 @@ using UnrealEngine5.Base;
 namespace UnrealEngine5.Stalker2;
 
 /// <summary>Each species has a real mounted .clutter definition. The grid system owns its tiles and model batches.</summary>
-internal sealed class FoliageLoader( string mesh ) : ResourceLoader<Base.GameMount>
+internal sealed class FoliageLoader( string mesh, bool native = false ) : ResourceLoader<Base.GameMount>
 {
-	internal static string PathFor( string mesh ) => $"clutter/worldmap_wp/{mesh.TrimStart( '/' ).ToLowerInvariant()}.clutter";
+	internal static string PathFor( string mesh, bool native = false ) => $"clutter/{(native ? "worldmap_wp_native" : "worldmap_wp")}/{mesh.TrimStart( '/' ).ToLowerInvariant()}.clutter";
 
 	// The scatterer and tile refreshes must agree with the engine, including at negative coordinates.
 	internal static ClutterDefinition.TileSizeOption TileSize( string mesh ) =>
@@ -19,7 +19,7 @@ internal sealed class FoliageLoader( string mesh ) : ResourceLoader<Base.GameMou
 	protected override object Load()
 	{
 		var path = Host.FindAsset( ResourceType.Model, mesh );
-		if ( path == null || Model.Load( path + StaticMeshLoader.WorldSuffix( false ) ) is not { IsError: false } model ) return null;
+		if ( path == null || Model.Load( path + StaticMeshLoader.WorldSuffix( false, tier: native ? WorldLod.Native : WorldLod.Near ) ) is not { IsError: false } model ) return null;
 		// Clutter culls beyond TileRadius * TileSize. Only the canopy and
 		// distant grass cards need to cover the wider streaming radius.
 		var size = TileSize( mesh );

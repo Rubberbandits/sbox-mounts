@@ -104,4 +104,54 @@ internal sealed partial class WorldSceneCache( Catalog catalog, WorldCacheStore 
 		}
 		return TextureLoader.Create( name, image.Pixels );
 	}
+
+	static IEnumerable<(string Path, int Cap)> Maps( UnrealMaterial m, MaterialLoader.WorldProfile profile )
+	{
+		if ( m.PaintedMetal is { } metal )
+		{
+			yield return (metal.Baked, profile.Surface);
+			yield return (metal.Grunge, profile.Surface);
+			yield return (metal.Base.ColorMap, profile.Color);
+			yield return (metal.Base.NormalMap, profile.Surface);
+			foreach ( var layer in new[] { metal.Second, metal.Third, metal.Fifth } )
+			{
+				yield return (layer.ColorMap, profile.Detail);
+				if ( layer != metal.Fifth ) yield return (layer.NormalMap, profile.Detail);
+			}
+		}
+		yield return (m.Albedo, m.ShapeBlades ? profile.Surface : profile.Color);
+		foreach ( var path in new[] { m.Normal, m.Packed, m.RoughnessMap, m.MetallicMap, m.Occlusion, m.Emissive,
+			m.Opacity, m.DuckweedNoise, m.LayerMask, m.HueMask, m.UniqueNormal } ) yield return (path, profile.Surface);
+		if ( m.Transmission > 0 ) yield return (m.TransmissionMap, profile.Detail);
+		if ( m.LayerMask != null || m.VertexLayers )
+			foreach ( var path in m.LayerColor.Concat( m.LayerNormal ).Concat( m.LayerRoughness ) )
+				yield return (path, profile.Detail);
+	}
+
+	internal void Prepare( string path, string slots, WorldLod tier, HashSet<string> seen = null, bool mirror = false )
+	{
+		string[] materials;
+		if ( path == WorldCables.Path ) materials = PrepareModel( null, slots, mirror, seen != null );
+		else if ( WorldHlod.IsProxy( path ) ) materials = Proxy( path, slots ).Materials;
+		else
+		{
+			if ( !catalog.Assets.TryGetValue( path, out var entry ) || entry.Class != "StaticMesh" ) return;
+			if ( tier == WorldLod.Collision ) { Collision( entry.Chunk ); return; }
+			materials = tier == WorldLod.Native || seen != null
+				? PrepareModel( entry.Chunk, slots, mirror, seen != null )
+				: catalog.Meshes.Read( entry.Chunk, true, slots ).Materials;
+		}
+		var profile = MaterialLoader.Profile( tier );
+		foreach ( var p in materials )
+		{
+			if ( p == null || !catalog.Assets.TryGetValue( p, out var entry ) ||
+				seen?.Add( $"material/{entry.Chunk.Id.Package:x}/{profile.Tier}" ) == false ) continue;
+			foreach ( var (texture, cap) in Maps( Material( entry.Chunk ), profile ) )
+			{
+				if ( texture == null || !catalog.Assets.TryGetValue( texture, out var tex ) || tex.Class != "Texture2D" ||
+					seen?.Add( $"texture/{tex.Chunk.Id.Package:x}/{cap}" ) == false ) continue;
+				PrepareImage( tex.Chunk, cap );
+			}
+		}
+	}
 }

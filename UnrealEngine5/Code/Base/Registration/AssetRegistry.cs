@@ -19,12 +19,14 @@ internal readonly ref struct AssetRegistry
 		Func<UnrealMaterial, CookedTexture> cached = null ) =>
 		context.Add( ResourceType.Material, PathFor( ResourceType.Material, path ), new MaterialLoader( read, decalTexture: decalTexture, cached: cached ) );
 
-	public void StaticMesh( string path, Func<bool, string, StaticMeshAsset> read, Func<StaticMeshLod.Geometry> collision ) =>
-		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ), new StaticMeshLoader( read, collision: collision ) );
+	public void StaticMesh( string path, Func<bool, string, StaticMeshAsset> read, Func<StaticMeshLod.Geometry> collision,
+		Func<string, bool, string, Sandbox.Model> compiled = null ) =>
+		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ), new StaticMeshLoader( read, collision: collision ) { Compiled = compiled } );
 
-	public void WorldMesh( string path, Func<bool, string, StaticMeshAsset> read ) =>
+	public void WorldMesh( string path, Func<bool, string, StaticMeshAsset> read,
+		Func<string, bool, string, Sandbox.Model> compiled = null ) =>
 		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ),
-			new StaticMeshLoader( read ) { Flags = ResourceFlags.DeveloperOnly } );
+			new StaticMeshLoader( read ) { Flags = ResourceFlags.DeveloperOnly, Compiled = compiled } );
 
 	public void SkeletalMesh( string path, Func<SkeletalMesh> read ) =>
 		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ), new CharacterLoader( read ) );
