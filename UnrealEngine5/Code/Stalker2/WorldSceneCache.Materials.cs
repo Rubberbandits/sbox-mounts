@@ -15,10 +15,11 @@ internal sealed partial class WorldSceneCache
 {
 	internal sealed record CachedSurface( CompiledMaterial File, (string Path, int Cap)[] Maps );
 
-	sealed class TextureSource : ITextureSource
+	sealed class TextureSource( string local = null, Texture color = null ) : ITextureSource
 	{
 		public Texture ResolveTexture( string path )
 		{
+			if ( local != null && path == local ) return color;
 			if ( path == SourceMaterial.White ) return Sandbox.Texture.White;
 			if ( !path.StartsWith( "mount://stalker2/textures/", StringComparison.Ordinal ) )
 				throw new InvalidDataException( "Unexpected world texture reference." );
@@ -38,7 +39,7 @@ internal sealed partial class WorldSceneCache
 		return PrepareSurface( $"materials/{chunk.Id.Package:x}/{child}_c", name, () => Material( chunk ), profile, wire );
 	}
 
-	CachedSurface PrepareSurface( string key, string name, Func<UnrealMaterial> read, WorldProfile profile, bool wire )
+	CachedSurface PrepareSurface( string key, string name, Func<UnrealMaterial> read, WorldProfile profile, bool wire, string local = null )
 	{
 		bool world = profile.Material != null;
 		return Keep( key, () =>
@@ -69,7 +70,7 @@ internal sealed partial class WorldSceneCache
 					(world ? "/" + Base.TextureLoader.WorldName( cap ) : "");
 			}
 
-			var parameters = MaterialLoader.Parameters( read(), world, wire, profile, Resolve, SourceMaterial.White );
+			var parameters = MaterialLoader.Parameters( read(), world, wire, profile, Resolve, SourceMaterial.White, local );
 			var bytes = parameters.Compile( name );
 			var file = CompiledMaterial.Read( bytes );
 			if ( file.Shader != parameters.Shader ) throw new InvalidDataException( "VMAT shader mismatch." );
@@ -100,5 +101,28 @@ internal sealed partial class WorldSceneCache
 			return CreateSurface( name, surface.File, new TextureSource() );
 		}
 		catch ( Exception ex ) { store.Fault( ex ); return null; }
+	}
+
+	// HLOD exports have no entry in the asset registry. Give each actor slot
+	// its own stable VMAT/VTEX pair and resolve its private atlas at import.
+	(CachedSurface Surface, Image Color, string Name) PrepareLocalSurface( string path, string slots, int slot )
+	{
+		string name = $"ue5cache/{AssetId( null, path )}/{slots}/local-{slot}";
+		var profile = MaterialLoader.Profile( WorldLod.Proxy );
+		var surface = PrepareSurface( name + ".vmat_c", name + ".vmat",
+			() => Proxy( path, slots ).Embedded[slot].Data, profile, false, name + ".vtex" );
+		var image = PrepareImage( name + ".vtex_c", () => LocalColor( path, slots, slot ) );
+		return (surface, image, name);
+	}
+
+	CookedTexture LocalColor( string path, string slots, int slot ) =>
+		Base.TextureLoader.EmbeddedColor( Proxy( path, slots ).Embedded[slot].Color, MaterialLoader.Profile( WorldLod.Proxy ).Color );
+
+	Material LoadLocalSurface( string path, string slots, int slot )
+	{
+		var (surface, image, name) = PrepareLocalSurface( path, slots, slot );
+		var texture = CreateImage( name + ".vtex", image, () => LocalColor( path, slots, slot ) );
+		if ( texture is not { IsError: false } ) throw new InvalidDataException( "Unavailable proxy atlas." );
+		return CreateSurface( name + ".vmat", surface.File, new TextureSource( name + ".vtex", texture ) );
 	}
 }

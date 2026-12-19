@@ -109,14 +109,15 @@ internal sealed class StaticMeshLoader( Func<bool, string, StaticMeshAsset> read
 		// A real collision child must never fall back to the visual mesh reader.
 		if ( childTier == WorldLod.Collision )
 			return collision == null ? null : new CollisionMeshLoader( collision, flip ) { Flags = ResourceFlags.DeveloperOnly };
-		return new StaticMeshLoader( read, flip, true, overrides, childTier ) { Flags = ResourceFlags.DeveloperOnly, Compiled = Compiled };
+		return new StaticMeshLoader( read, flip, true, overrides, childTier ) { Flags = ResourceFlags.DeveloperOnly, Compiled = Compiled, CompiledTier = CompiledTier };
 	}
 
+	internal WorldLod CompiledTier { get; init; } = WorldLod.Native;
 	internal Func<string, bool, string, Model> Compiled { get; init; }
 
 	protected override object Load()
 	{
-		if ( tier == WorldLod.Native && Compiled?.Invoke( Path, mirrored, slots ) is { } cached ) return cached;
+		if ( world && tier == CompiledTier && Compiled?.Invoke( Path, mirrored, slots ) is { } cached ) return cached;
 		var asset = read( world, slots );
 		if ( asset.Lod.UnreadLevels > 0 )
 		{

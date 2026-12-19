@@ -39,7 +39,8 @@ internal sealed partial class WorldHlod
 	internal void Register( AssetRegistry assets, Catalog catalog )
 	{
 		foreach ( var path in maps.Keys )
-			assets.WorldMesh( path, ( _, key ) => catalog.Cache?.Proxy( path, key ) ?? Load( catalog, path, key ) );
+			assets.WorldMesh( path, ( _, key ) => catalog.Cache?.Proxy( path, key ) ?? Load( catalog, path, key ),
+				( name, mirror, key ) => catalog.Cache?.LoadModel( name, null, mirror, key, path ), WorldLod.Proxy );
 	}
 
 	// A single generated package may back dozens of concurrent model loads.

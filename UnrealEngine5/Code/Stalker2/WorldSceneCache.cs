@@ -115,9 +115,9 @@ internal sealed partial class WorldSceneCache( Catalog catalog, WorldCacheStore 
 	internal void Prepare( string path, string slots, WorldLod tier, HashSet<string> seen = null, bool mirror = false )
 	{
 		string[] materials;
-		bool wire = false;
+		bool wire = false, proxy = WorldHlod.IsProxy( path );
 		if ( path == WorldCables.Path ) materials = PrepareModel( null, slots, mirror, seen != null, out wire );
-		else if ( WorldHlod.IsProxy( path ) ) materials = Proxy( path, slots ).Materials;
+		else if ( proxy ) materials = PrepareModel( null, slots, mirror, seen != null, out wire, path );
 		else
 		{
 			if ( !catalog.Assets.TryGetValue( path, out var entry ) || entry.Class != "StaticMesh" ) return;
@@ -132,11 +132,17 @@ internal sealed partial class WorldSceneCache( Catalog catalog, WorldCacheStore 
 			}
 		}
 		var profile = MaterialLoader.Profile( tier );
-		foreach ( var p in materials )
+		for ( int slot = 0; slot < materials.Length; ++slot )
 		{
-			if ( string.IsNullOrEmpty( p ) || !catalog.Assets.TryGetValue( p, out var entry ) ||
-				seen?.Add( $"material/{entry.Chunk.Id.Package:x}/{profile.Tier}/{wire}" ) == false ) continue;
-			var surface = PrepareSurface( p, entry.Chunk, profile, wire );
+			var p = materials[slot];
+			CachedSurface surface;
+			if ( proxy && string.IsNullOrEmpty( p ) ) surface = PrepareLocalSurface( path, slots, slot ).Surface;
+			else
+			{
+				if ( string.IsNullOrEmpty( p ) || !catalog.Assets.TryGetValue( p, out var entry ) ||
+					seen?.Add( $"material/{entry.Chunk.Id.Package:x}/{profile.Tier}/{wire}" ) == false ) continue;
+				surface = PrepareSurface( p, entry.Chunk, profile, wire );
+			}
 			foreach ( var (texture, cap) in surface.Maps )
 			{
 				if ( !catalog.Assets.TryGetValue( texture, out var tex ) ) continue;

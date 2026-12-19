@@ -25,23 +25,33 @@ internal sealed partial class WorldSceneCache
 	readonly Dictionary<string, ulong> published = [];
 	internal int PendingModels { get { lock ( compile ) return scheduled.Count; } }
 
-	static string AssetId( IoChunk? chunk ) => chunk.HasValue ? chunk.Value.Id.Package.ToString( "x" ) : "cables";
-	static string ModelKey( IoChunk? chunk, bool mirror, string slots ) => $"bindings/{AssetId( chunk )}/{mirror}/{slots}";
+	static string AssetId( IoChunk? chunk, string proxy ) =>
+		proxy != null ? $"skyline-{Crc64.FromString( proxy ):x}" : chunk.HasValue ? chunk.Value.Id.Package.ToString( "x" ) : "cables";
+	static string ModelKey( IoChunk? chunk, bool mirror, string slots, string proxy ) => $"bindings/{AssetId( chunk, proxy )}/{mirror}/{slots}";
 
 	// Runs on a preparation worker. A missing or damaged compiled model follows
 	// the same path as a cold start. Only the engine calls need a scene tick.
-	internal string[] PrepareModel( IoChunk? chunk, string slots, bool mirror, bool background, out bool wire )
+	internal string[] PrepareModel( IoChunk? chunk, string slots, bool mirror, bool background, out bool wire, string proxy = null )
 	{
-		string key = ModelKey( chunk, mirror, slots );
+		string key = ModelKey( chunk, mirror, slots, proxy );
 		var binding = BindingFor( key );
 		if ( binding != null && (background ? store.Exists( binding.Geometry ) : PreparedModel( binding ) != null) )
 		{
 			wire = binding.Wire;
 			return binding.Materials;
 		}
-		var asset = chunk.HasValue ? catalog.Meshes.Read( chunk.Value, true, slots ) : Cable( slots );
+		var asset = proxy != null ? Proxy( proxy, slots ) :
+			chunk.HasValue ? catalog.Meshes.Read( chunk.Value, true, slots ) : Cable( slots );
 		wire = asset.WireCoverage;
-		if ( asset.Embedded != null ) return asset.Materials;
+		if ( asset.Embedded != null )
+		{
+			if ( proxy == null ) return asset.Materials;
+			// An empty proxy binding identifies an actor-local color export.
+			// Do not retain the decoded atlas after queuing geometry.
+			var paths = asset.Materials.AsSpan().ToArray();
+			foreach ( int slot in asset.Embedded.Keys ) paths[slot] = null;
+			asset = asset with { Materials = paths, Embedded = null };
+		}
 		lock ( compile )
 			if ( compile.Count >= 32 || !scheduled.Add( key ) ) return asset.Materials;
 		try
@@ -49,8 +59,8 @@ internal sealed partial class WorldSceneCache
 			string variant = slots;
 			if ( slots != null && chunk.HasValue && SameGeometry( asset, catalog.Meshes.Read( chunk.Value, true, null ) ) )
 				variant = null;
-			string geometry = $"models/{AssetId( chunk )}/{mirror}/{variant}.vmdl_c";
-			var levels = StaticMeshLoader.Levels( asset, WorldLod.Native );
+			string geometry = $"models/{AssetId( chunk, proxy )}/{mirror}/{variant}.vmdl_c";
+			var levels = StaticMeshLoader.Levels( asset, proxy != null ? WorldLod.Proxy : WorldLod.Native );
 			var job = new Pending( key, geometry, asset, levels );
 			// A different slot binding can share this compiled file. Verify it on
 			// the worker before reusing it, even after a partial cache eviction.
@@ -202,7 +212,7 @@ internal sealed partial class WorldSceneCache
 		return new Binding( path, checksum, wire, shadows, materials );
 	}, out var binding ) ? binding : null, b => 256 + b.Materials.Length * 256 );
 
-	internal sealed class Source( Binding binding ) : IModelSource
+	internal sealed class Source( Binding binding, Func<int, Material> local = null ) : IModelSource
 	{
 		public byte[] ReadDependency( string path ) => null;
 		public Surface ResolveSurface( uint hash ) => null;
@@ -211,9 +221,10 @@ internal sealed partial class WorldSceneCache
 			for ( int i = 0; i < binding.Materials.Length; ++i )
 			{
 				if ( !string.Equals( path, Slot( i ), StringComparison.OrdinalIgnoreCase ) ) continue;
-				if ( string.IsNullOrEmpty( binding.Materials[i] ) ) return Sandbox.Material.Load( "materials/dev/primary_white.vmat" );
+				if ( string.IsNullOrEmpty( binding.Materials[i] ) )
+					return local != null ? local( i ) : Sandbox.Material.Load( "materials/dev/primary_white.vmat" );
 				string uri = "mount://stalker2/" + AssetRegistry.PathFor( ResourceType.Material, binding.Materials[i] );
-				var result = Sandbox.Material.Load( uri + (binding.Wire ? "/wire.vmat" : "/world.vmat") );
+				var result = Sandbox.Material.Load( uri + (local != null ? "/world_proxy.vmat" : binding.Wire ? "/wire.vmat" : "/world.vmat") );
 				if ( result is { IsValid: true, IsError: false } ) return result;
 				throw new InvalidDataException( $"Unavailable material {uri}" );
 			}
@@ -221,15 +232,16 @@ internal sealed partial class WorldSceneCache
 		}
 	}
 
-	internal Model LoadModel( string name, IoChunk? chunk, bool mirror, string slots )
+	internal Model LoadModel( string name, IoChunk? chunk, bool mirror, string slots, string proxy = null )
 	{
 		try
 		{
-			var binding = BindingFor( ModelKey( chunk, mirror, slots ) );
+			var binding = BindingFor( ModelKey( chunk, mirror, slots, proxy ) );
 			if ( binding == null ) return null;
 			var data = PreparedModel( binding );
 			if ( data == null ) return null;
-			var model = CompiledModel.Load( name, data, new Source( binding ) );
+			var source = new Source( binding, proxy == null ? null : slot => LoadLocalSurface( proxy, slots, slot ) );
+			var model = CompiledModel.Load( name, data, source );
 			if ( model is not { IsValid: true, IsError: false } || model.MeshCount == 0 ) return null;
 			if ( !binding.Shadows ) StaticMeshLoader.Remember( model, null, false );
 			return model;

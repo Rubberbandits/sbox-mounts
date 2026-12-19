@@ -25,9 +25,9 @@ internal readonly ref struct AssetRegistry
 		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ), new StaticMeshLoader( read, collision: collision ) { Compiled = compiled } );
 
 	public void WorldMesh( string path, Func<bool, string, StaticMeshAsset> read,
-		Func<string, bool, string, Sandbox.Model> compiled = null ) =>
+		Func<string, bool, string, Sandbox.Model> compiled = null, WorldLod compiledTier = WorldLod.Native ) =>
 		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ),
-			new StaticMeshLoader( read ) { Flags = ResourceFlags.DeveloperOnly, Compiled = compiled } );
+			new StaticMeshLoader( read ) { Flags = ResourceFlags.DeveloperOnly, Compiled = compiled, CompiledTier = compiledTier } );
 
 	public void SkeletalMesh( string path, Func<SkeletalMesh> read ) =>
 		context.Add( ResourceType.Model, PathFor( ResourceType.Model, path ), new CharacterLoader( read ) );
