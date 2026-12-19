@@ -66,20 +66,19 @@ public sealed partial class WorldStream
 					body.Depth = 512;
 					body.Waves = false;
 					if ( !Application.IsDedicatedServer )
-						body.Material = Material.Load( WaterMaterial( water.Material ) );
+					{
+						// Rendering failures must leave the native fluid volume intact.
+						try { ApplyWaterMaterial( go, body, water ); }
+						catch ( Exception ex ) { Report( $"Water {water.Material}: {ex.Message}" ); }
+					}
 				}
 				else
 				{
 					// A rectangular trigger here would extend past the shoreline.
 					var pose = UnrealSpace.ResolveScale( water.World, out bool mirror );
 					go.WorldTransform = Local( pose );
-					string uri = "mount://stalker2/" + AssetRegistry.PathFor( ResourceType.Model, water.VisualMesh );
-					var model = Model.Load( uri + StaticMeshLoader.WorldSuffix( mirror, null, WorldLod.Native ) );
-					if ( model is not { IsError: false } ) throw new InvalidOperationException( water.VisualMesh );
-					var renderer = go.AddComponent<ModelRenderer>();
-					renderer.Model = model;
-					renderer.MaterialOverride = Material.Load( "materials/water/water_canal.vmat" );
-					renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+					WaterRenderer( go, WaterModel( water.VisualMesh, mirror ),
+						WaterMaterial( water.Material, MaterialLoader.Profile( WorldLod.Native ).Material ) );
 				}
 				go.Enabled = true;
 				waterBodies.Add( water, go );
@@ -95,12 +94,48 @@ public sealed partial class WorldStream
 		}
 	}
 
-	static string WaterMaterial( string path ) => System.IO.Path.GetFileName( path ) switch
+	static Material WaterMaterial( string path, string child )
 	{
-		"MI_Water_Swamp_01" or "MI_Water_Chemical_01" => "materials/water/green.water.vmat",
-		"MI_Water_River_01" => "materials/water/water.vmat",
-		_ => "materials/water/dark.water.vmat"
-	};
+		string uri = "mount://stalker2/" + AssetRegistry.PathFor( ResourceType.Material, path ) + "/" + child;
+		return Material.Load( uri ) is { IsValid: true, IsError: false } material ? material : throw new InvalidOperationException( uri );
+	}
+
+	static Model WaterModel( string path, bool mirror )
+	{
+		string uri = "mount://stalker2/" + AssetRegistry.PathFor( ResourceType.Model, path );
+		var model = Model.Load( uri + StaticMeshLoader.WorldSuffix( mirror, null, WorldLod.Native ) );
+		return model is { IsError: false } ? model : throw new InvalidOperationException( uri );
+	}
+
+	static void WaterRenderer( GameObject go, Model model, Material material )
+	{
+		var renderer = go.AddComponent<ModelRenderer>();
+		renderer.Model = model;
+		renderer.MaterialOverride = material;
+		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+	}
+
+	void ApplyWaterMaterial( GameObject go, WaterBody body, WorldWater water )
+	{
+		var data = catalog.Water.Material( water.Material ) ?? throw new InvalidOperationException( "Missing Single Layer Water inputs" );
+		body.Material = WaterMaterial( water.Material, MaterialLoader.BodyName );
+		body.UnderwaterFogAttenuationDistance = MaterialLoader.WaterDepth( data );
+		if ( !data.HasLayer ) return;
+
+		// Native water has a normal input but no advected albedo or rain masks.
+		// Scale one plane to the merged footprint, with no additional collider.
+		const string plane = "/Game/_Stalker_2/Materials/Material_Water/Plane_Water/SM_water_plane_1x1_01";
+		var model = WaterModel( plane, false );
+		var material = WaterMaterial( water.Material, MaterialLoader.LayerName );
+		var size = model.Bounds.Size;
+		if ( !UnrealSpace.Finite( size ) || size.x <= 0 || size.y <= 0 )
+			throw new InvalidOperationException( $"Invalid water plane bounds for {plane}" );
+		var layer = Container( "Water surface layer", go );
+		layer.LocalScale = new Vector3( water.Size.x / size.x, water.Size.y / size.y, 1 );
+		layer.LocalPosition = Vector3.Up * 0.05f;
+		WaterRenderer( layer, model, material );
+		layer.Enabled = true;
+	}
 
 	void ResetWater()
 	{
