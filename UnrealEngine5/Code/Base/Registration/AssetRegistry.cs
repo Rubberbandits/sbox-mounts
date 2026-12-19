@@ -12,8 +12,8 @@ internal readonly ref struct AssetRegistry
 	readonly MountContext context;
 	public AssetRegistry( MountContext context ) => this.context = context;
 
-	public void Texture( string path, Func<int, CookedTexture> read ) =>
-		context.Add( ResourceType.Texture, PathFor( ResourceType.Texture, path ), new TextureLoader( read ) );
+	public void Texture( string path, Func<int, CookedTexture> read, Func<string, int, Sandbox.Texture> stream = null ) =>
+		context.Add( ResourceType.Texture, PathFor( ResourceType.Texture, path ), new TextureLoader( read, stream: stream ) );
 
 	public void Material( string path, Func<UnrealMaterial> read, Func<string, CookedTexture> decalTexture = null,
 		Func<UnrealMaterial, CookedTexture> cached = null ) =>

@@ -6,7 +6,7 @@ using BlendMode = UnrealEngine5.Formats.BlendMode;
 
 namespace UnrealEngine5.Base;
 
-internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 16384 ) : ResourceLoader<GameMount>
+internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 16384, Func<string, int, Texture> stream = null ) : ResourceLoader<GameMount>
 {
 	// Key a texture child by its actual mip cap. E.g. mid color and near
 	// normal maps can use the same 1024 child, even across material tiers.
@@ -21,7 +21,7 @@ internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 
 		type = ResourceType.Texture;
 		if ( limit != 16384 ) return null;
 		int size = WorldLimit( name );
-		return size > 0 ? new TextureLoader( read, size ) { Flags = ResourceFlags.DeveloperOnly } : null;
+		return size > 0 ? new TextureLoader( read, size, stream ) { Flags = ResourceFlags.DeveloperOnly } : null;
 	}
 
 	internal static int WorldLimit( string name )
@@ -65,7 +65,7 @@ internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 
 		return source with { Width = w, Height = h, MipCount = count, Pixels = source.Pixels[..bytes] };
 	}
 
-	protected override object Load() => Create( Path, read( limit ) );
+	protected override object Load() => (limit < 16384 ? stream?.Invoke( Path, limit ) : null) ?? Create( Path, read( limit ) );
 
 	internal static Texture Create( string name, CookedTexture texture ) =>
 		texture.ArraySlices > 0 ? Texture.CreateArray( texture.Width, texture.Height, texture.ArraySlices, texture.Format )

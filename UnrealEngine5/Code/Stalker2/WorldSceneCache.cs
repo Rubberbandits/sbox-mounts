@@ -78,4 +78,30 @@ internal sealed partial class WorldSceneCache( Catalog catalog, WorldCacheStore 
 		string key = $"material/{chunk.Id.Package:x}";
 		return Keep( key, () => store.Get( key, ReadMaterial, WriteMaterial, () => catalog.Material( chunk ) ), _ => 4096 );
 	}
+
+	// Unsupported formats and tiny textures keep the original eager upload path.
+	sealed record Image( WorldTextureSource Source, CookedTexture Pixels );
+	Image PrepareImage( IoChunk chunk, int cap )
+	{
+		string key = $"texture/{chunk.Id.Package:x}/{cap}";
+		return Keep( key, () =>
+		{
+			if ( WorldTextureSource.Open( store, key ) is { } hit ) return new Image( hit, null );
+			var input = catalog.Texture( chunk, cap );
+			if ( WorldTextureSource.Save( store, key, input ) && WorldTextureSource.Open( store, key ) is { } source )
+				return new Image( source, null );
+			return new Image( null, input );
+		}, i => i.Pixels?.Pixels.LongLength ?? 66000 );
+	}
+
+	internal Texture Texture( string name, IoChunk chunk, int cap )
+	{
+		var image = PrepareImage( chunk, cap );
+		if ( image.Source != null )
+		{
+			try { return image.Source.Create( name, () => catalog.Texture( chunk, cap ) ); }
+			catch ( Exception ex ) { store.Fault( ex ); return null; }
+		}
+		return TextureLoader.Create( name, image.Pixels );
+	}
 }

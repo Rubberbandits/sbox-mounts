@@ -28,7 +28,8 @@ public sealed class GameMount : Base.GameMount
 			switch ( entry.Class )
 			{
 				case "Texture2D" or "TextureLightProfile" or "TextureCube" or "Texture2DArray":
-					assets.Texture( path, limit => catalog.Texture( entry.Chunk, limit ) );
+					assets.Texture( path, limit => catalog.Texture( entry.Chunk, limit ),
+						( name, limit ) => catalog.Cache?.Texture( name, entry.Chunk, limit ) );
 					if ( entry.Class == "Texture2D" && Effects.Standalone( path, out int columns, out int rows ) )
 						assets.Sprite( $"sprites{path.ToLowerInvariant()}.sprite",
 							new SpriteLoader( catalog, () => new SpriteSheet( entry.Chunk, columns, rows ) ) );
