@@ -27,6 +27,7 @@ internal sealed class WorldRenderRegistry( SceneWorld world )
 		public readonly HashSet<WorldInstances> Members = [];
 		public int Count;
 		public readonly List<SceneObject> Draws = [];
+		public readonly List<Transform[]> Pages = [];
 		public bool Instanced;
 		public bool Fallback;
 
@@ -36,6 +37,7 @@ internal sealed class WorldRenderRegistry( SceneWorld world )
 			{
 				if ( Draws[i].IsValid() ) Draws[i].Delete();
 				Draws.RemoveAt( i );
+				if ( i < Pages.Count ) Pages.RemoveAt( i );
 			}
 		}
 	}
@@ -131,7 +133,17 @@ internal sealed class WorldRenderRegistry( SceneWorld world )
 				instances.Flags.IsStatic = true;
 				instances.Flags.CastShadows = StaticMeshLoader.CastsShadows( bucket.Model );
 			}
-			instances.SetInstances( scratch.AsSpan( 0, at ) );
+			// Adding a cell often changes only the final page of a common model.
+			// Avoid replacing the native buffers for all its other instances.
+			var poses = scratch.AsSpan( 0, at );
+			if ( page == bucket.Pages.Count ) bucket.Pages.Add( null );
+			var previous = bucket.Pages[page];
+			if ( previous == null || !poses.SequenceEqual( previous ) )
+			{
+				instances.SetInstances( poses );
+				if ( previous?.Length != at ) bucket.Pages[page] = previous = new Transform[at];
+				poses.CopyTo( previous );
+			}
 			page++;
 			at = 0;
 		}
@@ -146,7 +158,10 @@ internal sealed class WorldRenderRegistry( SceneWorld world )
 		{
 			foreach ( var pose in owner.Poses )
 			{
-				if ( at < bucket.Draws.Count ) bucket.Draws[at].Transform = pose;
+				if ( at < bucket.Draws.Count )
+				{
+					if ( bucket.Draws[at].Transform != pose ) bucket.Draws[at].Transform = pose;
+				}
 				else
 				{
 					// Even reading SceneObject.Attributes creates an attribute
