@@ -30,13 +30,17 @@ internal sealed partial class WorldSceneCache
 
 	// Runs on a preparation worker. A missing or damaged compiled model follows
 	// the same path as a cold start. Only the engine calls need a scene tick.
-	internal string[] PrepareModel( IoChunk? chunk, string slots, bool mirror, bool background )
+	internal string[] PrepareModel( IoChunk? chunk, string slots, bool mirror, bool background, out bool wire )
 	{
 		string key = ModelKey( chunk, mirror, slots );
 		var binding = BindingFor( key );
 		if ( binding != null && (background ? store.Exists( binding.Geometry ) : PreparedModel( binding ) != null) )
+		{
+			wire = binding.Wire;
 			return binding.Materials;
+		}
 		var asset = chunk.HasValue ? catalog.Meshes.Read( chunk.Value, true, slots ) : Cable( slots );
+		wire = asset.WireCoverage;
 		if ( asset.Embedded != null ) return asset.Materials;
 		lock ( compile )
 			if ( compile.Count >= 32 || !scheduled.Add( key ) ) return asset.Materials;

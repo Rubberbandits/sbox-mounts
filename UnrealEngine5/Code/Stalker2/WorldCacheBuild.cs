@@ -76,7 +76,7 @@ internal sealed class WorldCacheBuild( Catalog catalog, string layer, Vector3 st
 	{
 		var cache = catalog.Cache;
 		var store = cache.Store;
-		string manifest = $"WorldMap_WP/{layer}";
+		string manifest = $"native-materials/WorldMap_WP/{layer}";
 		long faults = store.Faults;
 		// Preserve traversal order across launches, even if the next camera
 		// starts elsewhere. Live windows always prepare their own assets first.

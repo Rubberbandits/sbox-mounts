@@ -79,6 +79,7 @@ internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 
 internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = false,
 	Func<string, CookedTexture> decalTexture = null, Func<UnrealMaterial, CookedTexture> cached = null ) : ResourceLoader<GameMount>
 {
+	internal Func<string, WorldLod?, bool, Material> Compiled { get; init; }
 	bool WireCoverage { get; init; }
 	WorldLod Tier { get; init; }
 
@@ -122,10 +123,11 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 		}
 		type = ResourceType.Material;
 		return !world && TryWorldChild( name, out var tier, out var wire )
-			? new MaterialLoader( read, true ) { Flags = ResourceFlags.DeveloperOnly, Tier = tier, WireCoverage = wire } : null;
+			? new MaterialLoader( read, true ) { Flags = ResourceFlags.DeveloperOnly, Tier = tier, WireCoverage = wire, Compiled = Compiled } : null;
 	}
 
-	protected override object Load() => Create( Host, Path, read(), world, WireCoverage, tier: Tier );
+	protected override object Load() => Compiled?.Invoke( Path, world ? Tier : null, WireCoverage )
+		?? Create( Host, Path, read(), world, WireCoverage, tier: Tier );
 
 	internal static Material Create( GameMount host, string path, UnrealMaterial data, bool world, bool wire,
 		CookedTexture embeddedColor = null, WorldLod tier = WorldLod.Near )
@@ -138,10 +140,19 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 			var texture = uri is null ? null : Texture.Load( uri );
 			return texture is { IsError: false } ? texture : null;
 		}
-		if ( data.PaintedMetal is { } metal && embeddedColor == null && !wire &&
-			CreateMetal( path, metal, profile, LoadTexture ) is Material painted ) return painted;
+		int limit = data.ShapeBlades ? profile.Surface : profile.Color;
+		var local = embeddedColor == null ? null : TextureLoader.Create( path + "/color.vtex",
+			world ? TextureLoader.EmbeddedColor( embeddedColor, limit ) : embeddedColor );
+		return Parameters( data, world, wire, profile, LoadTexture, Texture.White, local ).Create( path );
+	}
 
-		var material = Material.Create( path, "shaders/ue5/surface.shader" );
+	internal static SurfaceParameters<T> Parameters<T>( UnrealMaterial data, bool world, bool wire,
+		WorldProfile profile, Func<string, int, T> load, T white, T local = null ) where T : class
+	{
+		if ( data.PaintedMetal is { } metal && local == null && !wire &&
+			CreateMetal( metal, profile, load ) is { } painted ) return painted;
+
+		var material = new SurfaceParameters<T>( "shaders/ue5/surface.shader" );
 		material.Set( "g_bWireCoverage", wire );
 		bool blades = world && data.ShapeBlades && data.Blend == BlendMode.Opaque;
 		material.SetFeature( "F_ALPHA_TEST", data.Blend == BlendMode.Masked || blades ? 1 : 0 );
@@ -152,14 +163,13 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 
 		bool Bind( string slot, string asset, int limit = 0 )
 		{
-			var texture = LoadTexture( asset, limit );
-			material.Set( slot, texture ?? Texture.White );
+			var texture = load( asset, limit );
+			material.SetTexture( slot, texture ?? white );
 			return texture != null;
 		}
 
 		int colorLimit = data.ShapeBlades ? profile.Surface : profile.Color;
-		if ( embeddedColor != null ) material.Set( "g_tColor", TextureLoader.Create( path + "/color.vtex",
-			world ? TextureLoader.EmbeddedColor( embeddedColor, colorLimit ) : embeddedColor ) );
+		if ( local != null ) material.SetTexture( "g_tColor", local );
 		else Bind( "g_tColor", data.Albedo, colorLimit );
 		material.Set( "g_vBaseUv", new Vector4( data.Tile.x, data.Tile.y, data.Offset.x, data.Offset.y ) );
 		material.Set( "g_bBlendSeams", data.BlendSeams );
@@ -244,14 +254,14 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 
 	// Preflight all nine dependencies before choosing the shader. A missing
 	// mask must fall back to the base surface instead of painting the mesh white.
-	static Material CreateMetal( string path, PaintedMetal data, WorldProfile profile, Func<string, int, Texture> load )
+	static SurfaceParameters<T> CreateMetal<T>( PaintedMetal data, WorldProfile profile, Func<string, int, T> load ) where T : class
 	{
 		var baked = load( data.Baked, profile.Surface );
 		var grunge = load( data.Grunge, profile.Surface );
 		if ( baked == null || grunge == null ) return null;
 		MetalLayer[] layers = [data.Base, data.Second, data.Third, data.Fifth];
-		var colors = new Texture[4];
-		var normals = new Texture[3];
+		var colors = new T[4];
+		var normals = new T[3];
 		for ( int i = 0; i < layers.Length; i++ )
 		{
 			colors[i] = load( layers[i].ColorMap, i == 0 ? profile.Color : profile.Detail );
@@ -260,21 +270,21 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 			normals[i] = load( layers[i].NormalMap, i == 0 ? profile.Surface : profile.Detail );
 			if ( normals[i] == null ) return null;
 		}
-		var material = Material.Create( path, "shaders/ue5/painted_metal.shader" );
+		var material = new SurfaceParameters<T>( "shaders/ue5/painted_metal.shader" );
 		for ( int i = 0; i < layers.Length; i++ )
 		{
 			string suffix = i switch { 0 => "", 1 => "2", 2 => "3", _ => "5" };
 			var layer = layers[i];
-			material.Set( "g_tColor" + suffix, colors[i] );
-			if ( i < normals.Length ) material.Set( "g_tNormal" + suffix, normals[i] );
+			material.SetTexture( "g_tColor" + suffix, colors[i] );
+			if ( i < normals.Length ) material.SetTexture( "g_tNormal" + suffix, normals[i] );
 			material.Set( "g_vUv" + suffix, layer.Uv );
 			material.Set( "g_vSurface" + suffix, new Vector4( layer.Brightness, layer.NormalIntensity,
 				layer.RoughnessMult, layer.RoughnessAdd ) );
 		}
 		material.Set( "g_vVariation", data.Base.Variation );
 		material.Set( "g_vVariation2", data.Second.Variation );
-		material.Set( "g_tBaked", baked );
-		material.Set( "g_tGrunge", grunge );
+		material.SetTexture( "g_tBaked", baked );
+		material.SetTexture( "g_tGrunge", grunge );
 		material.Set( "g_vMaskTiles", new Vector4( data.BakedTile.x, data.BakedTile.y, data.GrungeTile.x, data.GrungeTile.y ) );
 		material.Set( "g_flGrungeContrast", data.GrungeContrast );
 		static Vector3 Top( MetalBlend b ) => new( b.Normal, b.Power, b.TopMult );
