@@ -15,6 +15,23 @@ internal sealed partial class WorldSceneCache
 {
 	internal sealed record CachedSurface( CompiledMaterial File, (string Path, int Cap)[] Maps );
 
+	// Prepare only the active passes, on the same worker that selects the water.
+	internal void PrepareWater( WorldWater water, UnrealWater data )
+	{
+		var chunk = catalog.Assets[water.Material].Chunk;
+		void Warm( WaterPass pass )
+		{
+			var surface = PrepareSurface( water.Material, chunk, MaterialLoader.Profile( WorldLod.Native ), false, pass );
+			foreach ( var (texture, cap) in surface.Maps )
+			{
+				var source = catalog.Assets[texture].Chunk;
+				PrepareImage( TextureKey( source, cap ), () => catalog.Texture( source, cap ) );
+			}
+		}
+		Warm( water.Native ? WaterPass.Body : WaterPass.Mesh );
+		if ( water.Native && data.HasLayer ) Warm( WaterPass.Layer );
+	}
+
 	sealed class TextureSource( string local = null, Texture color = null ) : ITextureSource
 	{
 		public Texture ResolveTexture( string path )
@@ -31,15 +48,23 @@ internal sealed partial class WorldSceneCache
 
 	// The VMAT is self-contained apart from its mounted texture references.
 	// Keep a small dependency index for scheduling mip reads off the scene thread.
-	internal CachedSurface PrepareSurface( string path, IoChunk chunk, WorldProfile profile, bool wire )
+	internal CachedSurface PrepareSurface( string path, IoChunk chunk, WorldProfile profile, bool wire, WaterPass pass = WaterPass.Mesh )
 	{
 		bool world = profile.Material != null;
-		string child = !world ? "source.vmat" : wire ? profile.Wire : profile.Material;
+		string child = pass switch
+		{
+			WaterPass.Body => MaterialLoader.BodyName,
+			WaterPass.Layer => MaterialLoader.LayerName,
+			_ => !world ? "source.vmat" : wire ? profile.Wire : profile.Material
+		};
 		string name = AssetRegistry.PathFor( ResourceType.Material, path ) + (world ? "/" + child : "");
-		return PrepareSurface( $"materials/{chunk.Id.Package:x}/{child}_c", name, () => Material( chunk ), profile, wire );
+		// Invalidate former generic surface conversions for water only.
+		string variant = CompiledWater.IsWater( path ) ? "slw1/" : "";
+		return PrepareSurface( $"materials/{chunk.Id.Package:x}/{variant}{child}_c", name, () => Material( chunk ), profile, wire, pass: pass );
 	}
 
-	CachedSurface PrepareSurface( string key, string name, Func<UnrealMaterial> read, WorldProfile profile, bool wire, string local = null )
+	CachedSurface PrepareSurface( string key, string name, Func<UnrealMaterial> read, WorldProfile profile, bool wire, string local = null,
+		WaterPass pass = WaterPass.Mesh )
 	{
 		bool world = profile.Material != null;
 		return Keep( key, () =>
@@ -70,7 +95,7 @@ internal sealed partial class WorldSceneCache
 					(world ? "/" + Base.TextureLoader.WorldName( cap ) : "");
 			}
 
-			var parameters = MaterialLoader.Parameters( read(), world, wire, profile, Resolve, SourceMaterial.White, local );
+			var parameters = MaterialLoader.Parameters( read(), world, wire, profile, Resolve, SourceMaterial.White, local, pass );
 			var bytes = parameters.Compile( name );
 			var file = CompiledMaterial.Read( bytes );
 			if ( file.Shader != parameters.Shader ) throw new InvalidDataException( "VMAT shader mismatch." );
@@ -87,17 +112,18 @@ internal sealed partial class WorldSceneCache
 
 	static Material CreateSurface( string name, CompiledMaterial file, TextureSource textures )
 	{
-		if ( file.Shader is not ("shaders/ue5/surface.shader" or "shaders/ue5/painted_metal.shader") )
+		if ( file.Shader is not ("shaders/ue5/surface.shader" or "shaders/ue5/painted_metal.shader" or
+			MaterialLoader.BodyShader or MaterialLoader.WaterShader) )
 			throw new InvalidDataException( "Unexpected cached material shader." );
 		var material = file.Create( name, file.Shader, textures );
 		return material is { IsValid: true, IsError: false } ? material : throw new InvalidDataException( $"Failed to load {name}" );
 	}
 
-	internal Material LoadSurface( string name, string path, IoChunk chunk, WorldLod? tier, bool wire )
+	internal Material LoadSurface( string name, string path, IoChunk chunk, WorldLod? tier, bool wire, WaterPass pass = WaterPass.Mesh )
 	{
 		try
 		{
-			var surface = PrepareSurface( path, chunk, tier.HasValue ? MaterialLoader.Profile( tier.Value ) : default, wire );
+			var surface = PrepareSurface( path, chunk, tier.HasValue ? MaterialLoader.Profile( tier.Value ) : default, wire, pass );
 			return CreateSurface( name, surface.File, new TextureSource() );
 		}
 		catch ( Exception ex ) { store.Fault( ex ); return null; }

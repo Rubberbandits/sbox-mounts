@@ -76,10 +76,12 @@ internal sealed class TextureLoader( Func<int, CookedTexture> read, int limit = 
 			.WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Pixels ).Finish();
 }
 
-internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = false,
+internal sealed partial class MaterialLoader( Func<UnrealMaterial> read, bool world = false,
 	Func<string, CookedTexture> decalTexture = null, Func<UnrealMaterial, CookedTexture> cached = null ) : ResourceLoader<GameMount>
 {
-	internal Func<string, WorldLod?, bool, Material> Compiled { get; init; }
+	internal Func<string, WorldLod?, bool, WaterPass, Material> Compiled { get; init; }
+	internal bool WaterChildren { get; init; }
+	WaterPass Pass { get; init; }
 	bool WireCoverage { get; init; }
 	WorldLod Tier { get; init; }
 
@@ -122,15 +124,22 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 			return new DecalLoader( read, decalTexture, cached );
 		}
 		type = ResourceType.Material;
+		if ( WaterChildren && !world && (name == BodyName || name == LayerName) )
+			return new MaterialLoader( read, true )
+			{
+				Flags = ResourceFlags.DeveloperOnly,
+				Compiled = Compiled,
+				Pass = name == BodyName ? WaterPass.Body : WaterPass.Layer
+			};
 		return !world && TryWorldChild( name, out var tier, out var wire )
 			? new MaterialLoader( read, true ) { Flags = ResourceFlags.DeveloperOnly, Tier = tier, WireCoverage = wire, Compiled = Compiled } : null;
 	}
 
-	protected override object Load() => Compiled?.Invoke( Path, world ? Tier : null, WireCoverage )
-		?? Create( Host, Path, read(), world, WireCoverage, tier: Tier );
+	protected override object Load() => Compiled?.Invoke( Path, world ? Tier : null, WireCoverage, Pass )
+		?? Create( Host, Path, read(), world, WireCoverage, tier: Tier, pass: Pass );
 
 	internal static Material Create( GameMount host, string path, UnrealMaterial data, bool world, bool wire,
-		CookedTexture embeddedColor = null, WorldLod tier = WorldLod.Near )
+		CookedTexture embeddedColor = null, WorldLod tier = WorldLod.Near, WaterPass pass = WaterPass.Mesh )
 	{
 		var profile = world ? Profile( tier ) : default;
 		Texture LoadTexture( string asset, int limit )
@@ -143,12 +152,15 @@ internal sealed class MaterialLoader( Func<UnrealMaterial> read, bool world = fa
 		int limit = data.ShapeBlades ? profile.Surface : profile.Color;
 		var local = embeddedColor == null ? null : TextureLoader.Create( path + "/color.vtex",
 			world ? TextureLoader.EmbeddedColor( embeddedColor, limit ) : embeddedColor );
-		return Parameters( data, world, wire, profile, LoadTexture, Texture.White, local ).Create( path );
+		return Parameters( data, world, wire, profile, LoadTexture, Texture.White, local, pass ).Create( path );
 	}
 
 	internal static SurfaceParameters<T> Parameters<T>( UnrealMaterial data, bool world, bool wire,
-		WorldProfile profile, Func<string, int, T> load, T white, T local = null ) where T : class
+		WorldProfile profile, Func<string, int, T> load, T white, T local = null, WaterPass pass = WaterPass.Mesh ) where T : class
 	{
+		if ( data.Water is { } water && local == null && !wire )
+			return WaterParameters( water, profile, pass, load, white );
+
 		if ( data.PaintedMetal is { } metal && local == null && !wire &&
 			CreateMetal( metal, profile, load ) is { } painted ) return painted;
 

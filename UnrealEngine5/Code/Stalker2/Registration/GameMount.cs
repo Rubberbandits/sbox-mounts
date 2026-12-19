@@ -65,7 +65,8 @@ public sealed class GameMount : Base.GameMount
 				case "Material" or "MaterialInstanceConstant":
 					assets.Material( path, () => catalog.Cache?.Material( entry.Chunk ) ?? catalog.Material( entry.Chunk ), catalog.DecalTexture,
 						material => catalog.Projections.Resolve( path, material ),
-						( name, tier, wire ) => catalog.Cache?.LoadSurface( name, path, entry.Chunk, tier, wire ) );
+						( name, tier, wire, pass ) => catalog.Cache?.LoadSurface( name, path, entry.Chunk, tier, wire, pass ),
+						CompiledWater.IsWater( path ) );
 					break;
 			}
 		}
